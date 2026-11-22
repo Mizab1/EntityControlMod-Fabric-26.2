@@ -59,141 +59,141 @@ final class Drive {
     private Drive() {
     }
 
-    static double attr(LivingEntity e, Holder<Attribute> a, double def) {
-        return e.getAttributes().hasAttribute(a) ? e.getAttributeValue(a) : def;
+    static double attr(LivingEntity entity, Holder<Attribute> attribute, double defaultValue) {
+        return entity.getAttributes().hasAttribute(attribute) ? entity.getAttributeValue(attribute) : defaultValue;
     }
 
-    static void drive(ServerLevel level, LivingEntity e, Session s) {
-        EntityType<?> ty = e.getType();
-        if (e instanceof Mob m) {
-            m.setTarget(null);
+    static void drive(ServerLevel level, LivingEntity entity, Session session) {
+        EntityType<?> entityType = entity.getType();
+        if (entity instanceof Mob mob) {
+            mob.setTarget(null);
         }
 
-        boolean fly = FLYERS.contains(ty) || e.isNoGravity();
-        boolean swim = AQUATIC.contains(ty) && e.isInWater();
-        boolean inWater = e.isInWater();
-        boolean inLava = e.isInLava();
+        boolean fly = FLYERS.contains(entityType) || entity.isNoGravity();
+        boolean swim = AQUATIC.contains(entityType) && entity.isInWater();
+        boolean inWater = entity.isInWater();
+        boolean inLava = entity.isInLava();
 
-        e.setYRot(s.yaw);
-        e.setXRot(s.pitch);
-        e.setYHeadRot(s.yaw);
-        e.setYBodyRot(s.yaw);
+        entity.setYRot(session.yaw);
+        entity.setXRot(session.pitch);
+        entity.setYHeadRot(session.yaw);
+        entity.setYBodyRot(session.yaw);
 
-        double yawRad = Math.toRadians(s.yaw);
-        double pitchRad = Math.toRadians(s.pitch);
+        double yawRad = Math.toRadians(session.yaw);
+        double pitchRad = Math.toRadians(session.pitch);
         double sin = Math.sin(yawRad);
         double cos = Math.cos(yawRad);
 
         double speed;
         if (fly) {
-            speed = Math.max(0.12, Math.min(0.35, attr(e, Attributes.FLYING_SPEED, 0.3) * 0.5));
+            speed = Math.max(0.12, Math.min(0.35, attr(entity, Attributes.FLYING_SPEED, 0.3) * 0.5));
         } else if (swim) {
-            speed = Math.max(0.08, Math.min(0.25, attr(e, Attributes.MOVEMENT_SPEED, 0.2)));
+            speed = Math.max(0.08, Math.min(0.25, attr(entity, Attributes.MOVEMENT_SPEED, 0.2)));
         } else {
-            speed = Math.max(0.1, Math.min(0.4, attr(e, Attributes.MOVEMENT_SPEED, 0.2)));
+            speed = Math.max(0.1, Math.min(0.4, attr(entity, Attributes.MOVEMENT_SPEED, 0.2)));
         }
 
-        if (s.sprint()) {
+        if (session.sprint()) {
             speed *= 1.3;
         }
 
-        if (s.sneak() && !fly && !swim) {
+        if (session.sneak() && !fly && !swim) {
             speed *= 0.4;
         }
 
-        double f = s.fwd;
-        double st = s.strafe;
-        double my = 0.0;
-        double mx;
-        double mz;
+        double forwardMovement = session.fwd;
+        double strafeMovement = session.strafe;
+        double motionY = 0.0;
+        double motionX;
+        double motionZ;
         if (!fly && !swim) {
-            mx = -sin * f + cos * st;
-            mz = cos * f + sin * st;
+            motionX = -sin * forwardMovement + cos * strafeMovement;
+            motionZ = cos * forwardMovement + sin * strafeMovement;
         } else {
-            double cp = Math.cos(pitchRad);
-            mx = -sin * cp * f + cos * st;
-            my = -Math.sin(pitchRad) * f;
-            mz = cos * cp * f + sin * st;
+            double cosPitch = Math.cos(pitchRad);
+            motionX = -sin * cosPitch * forwardMovement + cos * strafeMovement;
+            motionY = -Math.sin(pitchRad) * forwardMovement;
+            motionZ = cos * cosPitch * forwardMovement + sin * strafeMovement;
         }
 
-        double len = Math.sqrt(mx * mx + my * my + mz * mz);
-        if (len > 1.0) {
-            mx /= len;
-            my /= len;
-            mz /= len;
+        double length = Math.sqrt(motionX * motionX + motionY * motionY + motionZ * motionZ);
+        if (length > 1.0) {
+            motionX /= length;
+            motionY /= length;
+            motionZ /= length;
         }
 
-        mx *= speed;
-        my *= speed;
-        mz *= speed;
+        motionX *= speed;
+        motionY *= speed;
+        motionZ *= speed;
 
-        Vec3 dm = e.getDeltaMovement();
+        Vec3 deltaMovement = entity.getDeltaMovement();
         Vec3 out;
         if (!fly && !swim) {
-            double k = e.onGround() ? 0.6 : 0.2;
-            double nx = dm.x + (mx - dm.x) * k;
-            double nz = dm.z + (mz - dm.z) * k;
-            if (s.dash > 0) {
-                s.dash--;
-                nx = dm.x * 0.97;
-                nz = dm.z * 0.97;
+            double frictionFactor = entity.onGround() ? 0.6 : 0.2;
+            double nextX = deltaMovement.x + (motionX - deltaMovement.x) * frictionFactor;
+            double nextZ = deltaMovement.z + (motionZ - deltaMovement.z) * frictionFactor;
+            if (session.dash > 0) {
+                session.dash--;
+                nextX = deltaMovement.x * 0.97;
+                nextZ = deltaMovement.z * 0.97;
             }
 
-            double ny = dm.y;
+            double nextY = deltaMovement.y;
             if (!inWater && !inLava) {
-                if (e.onGround() && (s.dash <= 0 || !(dm.y > 0.0))) {
-                    ny = s.jump() ? attr(e, Attributes.JUMP_STRENGTH, 0.42) : -0.0784;
+                if (entity.onGround() && (session.dash <= 0 || !(deltaMovement.y > 0.0))) {
+                    nextY = session.jump() ? attr(entity, Attributes.JUMP_STRENGTH, 0.42) : -0.0784;
                 } else {
-                    ny = (ny - 0.08) * 0.98;
-                    if (ty == EntityTypes.CHICKEN && s.jump() && ny < -0.05) {
-                        ny = -0.05;
+                    nextY = (nextY - 0.08) * 0.98;
+                    if (entityType == EntityTypes.CHICKEN && session.jump() && nextY < -0.05) {
+                        nextY = -0.05;
                     }
                 }
             } else {
-                ny = ny * 0.8 + (s.jump() ? 0.06 : -0.015);
+                nextY = nextY * 0.8 + (session.jump() ? 0.06 : -0.015);
             }
 
-            if ((ty == EntityTypes.SPIDER || ty == EntityTypes.CAVE_SPIDER) && e.horizontalCollision && (f != 0.0 || st != 0.0)) {
-                ny = 0.2;
+            if ((entityType == EntityTypes.SPIDER || entityType == EntityTypes.CAVE_SPIDER) && entity.horizontalCollision && (forwardMovement != 0.0 || strafeMovement != 0.0)) {
+                nextY = 0.2;
             }
 
-            out = new Vec3(nx, ny, nz);
+            out = new Vec3(nextX, nextY, nextZ);
         } else {
-            if (s.jump()) {
-                my += 0.2;
+            if (session.jump()) {
+                motionY += 0.2;
             }
 
-            if (s.sneak()) {
-                my -= 0.2;
+            if (session.sneak()) {
+                motionY -= 0.2;
             }
 
-            out = new Vec3(dm.x * 0.5 + mx * 0.5, dm.y * 0.5 + my * 0.5, dm.z * 0.5 + mz * 0.5);
+            out = new Vec3(deltaMovement.x * 0.5 + motionX * 0.5, deltaMovement.y * 0.5 + motionY * 0.5, deltaMovement.z * 0.5 + motionZ * 0.5);
             if (fly) {
-                e.resetFallDistance();
+                entity.resetFallDistance();
             }
         }
 
-        e.setDeltaMovement(out);
-        e.move(MoverType.SELF, out);
+        entity.setDeltaMovement(out);
+        entity.move(MoverType.SELF, out);
     }
 
-    static LivingEntity pick(ServerLevel level, LivingEntity t, ServerPlayer controller, double range) {
-        Vec3 eye = t.getEyePosition();
-        Vec3 look = t.getLookAngle();
+    static LivingEntity pick(ServerLevel level, LivingEntity sourceEntity, ServerPlayer controller, double range) {
+        Vec3 eye = sourceEntity.getEyePosition();
+        Vec3 look = sourceEntity.getLookAngle();
         Vec3 end = eye.add(look.scale(range));
-        AABB box = t.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
+        AABB box = sourceEntity.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
         LivingEntity best = null;
-        double bd = range * range;
+        double closestDistanceSq = range * range;
 
-        for (Entity x : level.getEntities(
-                t, box, o -> o instanceof LivingEntity && o.isAlive() && !o.isSpectator() && o != controller && !(o instanceof Mannequin)
+        for (Entity candidate : level.getEntities(
+                sourceEntity, box, entity -> entity instanceof LivingEntity && entity.isAlive() && !entity.isSpectator() && entity != controller && !(entity instanceof Mannequin)
         )) {
-            Optional<Vec3> hit = x.getBoundingBox().inflate(x.getPickRadius()).clip(eye, end);
+            Optional<Vec3> hit = candidate.getBoundingBox().inflate(candidate.getPickRadius()).clip(eye, end);
             if (hit.isPresent()) {
-                double d = eye.distanceToSqr(hit.get());
-                if (d < bd) {
-                    bd = d;
-                    best = (LivingEntity) x;
+                double distanceSq = eye.distanceToSqr(hit.get());
+                if (distanceSq < closestDistanceSq) {
+                    closestDistanceSq = distanceSq;
+                    best = (LivingEntity) candidate;
                 }
             }
         }
@@ -201,59 +201,59 @@ final class Drive {
         return best;
     }
 
-    static void attack(ServerLevel level, LivingEntity t, ServerPlayer controller) {
-        if (t instanceof ServerPlayer v) {
-            LivingEntity victim = pick(level, t, controller, 3.0);
-            v.swing(InteractionHand.MAIN_HAND);
+    static void attack(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller) {
+        if (controlledEntity instanceof ServerPlayer player) {
+            LivingEntity victim = pick(level, controlledEntity, controller, 3.0);
+            player.swing(InteractionHand.MAIN_HAND);
             if (victim != null) {
-                v.attack(victim);
+                player.attack(victim);
             }
-        } else if (t instanceof Mob m && m.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
-            m.swing(InteractionHand.MAIN_HAND);
-            LivingEntity victim = pick(level, t, controller, 3.5);
+        } else if (controlledEntity instanceof Mob mob && mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
+            mob.swing(InteractionHand.MAIN_HAND);
+            LivingEntity victim = pick(level, controlledEntity, controller, 3.5);
             if (victim != null) {
-                m.doHurtTarget(level, victim);
+                mob.doHurtTarget(level, victim);
             }
         }
     }
 
-    static void use(ServerLevel level, LivingEntity t, ServerPlayer controller, Session s) {
-        EntityType<?> ty = t.getType();
-        Vec3 eye = t.getEyePosition();
-        Vec3 look = t.getLookAngle();
-        if (t instanceof ServerPlayer v) {
-            v.gameMode.useItem(v, v.level(), v.getMainHandItem(), InteractionHand.MAIN_HAND);
-        } else if (t instanceof Creeper c) {
-            c.ignite();
-        } else if (SKELETONS.contains(ty)) {
-            Arrow a = new Arrow(level, t, new ItemStack(Items.ARROW), null);
-            a.shootFromRotation(t, t.getXRot(), t.getYRot(), 0.0F, 3.0F, 1.0F);
-            level.addFreshEntity(a);
-            level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.SKELETON_SHOOT, SoundSource.HOSTILE, 1.0F, 1.0F);
-        } else if (ty == EntityTypes.BLAZE) {
-            SmallFireball b = new SmallFireball(level, t, look);
-            b.setPos(eye.x + look.x, eye.y - 0.3 + look.y, eye.z + look.z);
-            level.addFreshEntity(b);
-        } else if (ty == EntityTypes.GHAST) {
-            LargeFireball b = new LargeFireball(level, t, look, 1);
-            b.setPos(eye.x + look.x * 2.0, eye.y + look.y * 2.0, eye.z + look.z * 2.0);
-            level.addFreshEntity(b);
-        } else if (ty == EntityTypes.ENDERMAN) {
+    static void use(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller, Session session) {
+        EntityType<?> entityType = controlledEntity.getType();
+        Vec3 eye = controlledEntity.getEyePosition();
+        Vec3 look = controlledEntity.getLookAngle();
+        if (controlledEntity instanceof ServerPlayer player) {
+            player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
+        } else if (controlledEntity instanceof Creeper creeper) {
+            creeper.ignite();
+        } else if (SKELETONS.contains(entityType)) {
+            Arrow arrow = new Arrow(level, controlledEntity, new ItemStack(Items.ARROW), null);
+            arrow.shootFromRotation(controlledEntity, controlledEntity.getXRot(), controlledEntity.getYRot(), 0.0F, 3.0F, 1.0F);
+            level.addFreshEntity(arrow);
+            level.playSound(null, controlledEntity.getX(), controlledEntity.getY(), controlledEntity.getZ(), SoundEvents.SKELETON_SHOOT, SoundSource.HOSTILE, 1.0F, 1.0F);
+        } else if (entityType == EntityTypes.BLAZE) {
+            SmallFireball smallFireball = new SmallFireball(level, controlledEntity, look);
+            smallFireball.setPos(eye.x + look.x, eye.y - 0.3 + look.y, eye.z + look.z);
+            level.addFreshEntity(smallFireball);
+        } else if (entityType == EntityTypes.GHAST) {
+            LargeFireball largeFireball = new LargeFireball(level, controlledEntity, look, 1);
+            largeFireball.setPos(eye.x + look.x * 2.0, eye.y + look.y * 2.0, eye.z + look.z * 2.0);
+            level.addFreshEntity(largeFireball);
+        } else if (entityType == EntityTypes.ENDERMAN) {
             Vec3 end = eye.add(look.scale(32.0));
-            BlockHitResult h = level.clip(new ClipContext(eye, end, Block.COLLIDER, Fluid.NONE, t));
-            Vec3 p = h.getLocation().subtract(look.scale(0.6));
-            t.randomTeleport(p.x, p.y, p.z, true);
-        } else if (ty == EntityTypes.CHICKEN) {
-            t.spawnAtLocation(level, new ItemStack(Items.EGG));
+            BlockHitResult hitResult = level.clip(new ClipContext(eye, end, Block.COLLIDER, Fluid.NONE, controlledEntity));
+            Vec3 teleportPos = hitResult.getLocation().subtract(look.scale(0.6));
+            controlledEntity.randomTeleport(teleportPos.x, teleportPos.y, teleportPos.z, true);
+        } else if (entityType == EntityTypes.CHICKEN) {
+            controlledEntity.spawnAtLocation(level, new ItemStack(Items.EGG));
         } else {
-            double hl = Math.sqrt(look.x * look.x + look.z * look.z);
-            if (hl < 1.0E-4) {
-                hl = 1.0;
+            double horizontalLength = Math.sqrt(look.x * look.x + look.z * look.z);
+            if (horizontalLength < 1.0E-4) {
+                horizontalLength = 1.0;
             }
 
-            Vec3 dm = t.getDeltaMovement();
-            t.setDeltaMovement(dm.x + look.x / hl * 0.8, 0.35, dm.z + look.z / hl * 0.8);
-            s.dash = 8;
+            Vec3 deltaMovement = controlledEntity.getDeltaMovement();
+            controlledEntity.setDeltaMovement(deltaMovement.x + look.x / horizontalLength * 0.8, 0.35, deltaMovement.z + look.z / horizontalLength * 0.8);
+            session.dash = 8;
         }
     }
 }

@@ -14,16 +14,16 @@ final class EquipContainer implements Container {
             EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
 
-    final LivingEntity e;
+    final LivingEntity entity;
     final EquipmentSlot[] slots;
 
-    EquipContainer(LivingEntity e, boolean isPlayer) {
-        this.e = e;
+    EquipContainer(LivingEntity entity, boolean isPlayer) {
+        this.entity = entity;
         this.slots = isPlayer ? PLAYER : MOB;
     }
 
-    private EquipmentSlot slot(int i) {
-        return i >= 0 && i < this.slots.length ? this.slots[i] : null;
+    private EquipmentSlot slot(int slotIndex) {
+        return slotIndex >= 0 && slotIndex < this.slots.length ? this.slots[slotIndex] : null;
     }
 
     @Override
@@ -33,8 +33,8 @@ final class EquipContainer implements Container {
 
     @Override
     public boolean isEmpty() {
-        for (int i = 0; i < this.slots.length; i++) {
-            if (!this.getItem(i).isEmpty()) {
+        for (int slotIndex = 0; slotIndex < this.slots.length; slotIndex++) {
+            if (!this.getItem(slotIndex).isEmpty()) {
                 return false;
             }
         }
@@ -42,45 +42,45 @@ final class EquipContainer implements Container {
     }
 
     @Override
-    public ItemStack getItem(int i) {
-        EquipmentSlot s = this.slot(i);
-        return s == null ? ItemStack.EMPTY : this.e.getItemBySlot(s);
+    public ItemStack getItem(int slotIndex) {
+        EquipmentSlot slot = this.slot(slotIndex);
+        return slot == null ? ItemStack.EMPTY : this.entity.getItemBySlot(slot);
     }
 
     @Override
-    public ItemStack removeItem(int i, int count) {
-        EquipmentSlot s = this.slot(i);
-        if (s == null) {
+    public ItemStack removeItem(int slotIndex, int count) {
+        EquipmentSlot slot = this.slot(slotIndex);
+        if (slot == null) {
             return ItemStack.EMPTY;
         }
 
-        ItemStack cur = this.e.getItemBySlot(s);
-        if (cur.isEmpty()) {
+        ItemStack currentStack = this.entity.getItemBySlot(slot);
+        if (currentStack.isEmpty()) {
             return ItemStack.EMPTY;
         }
 
-        ItemStack out = cur.split(count);
-        this.e.setItemSlot(s, cur.isEmpty() ? ItemStack.EMPTY : cur);
-        return out;
+        ItemStack splitStack = currentStack.split(count);
+        this.entity.setItemSlot(slot, currentStack.isEmpty() ? ItemStack.EMPTY : currentStack);
+        return splitStack;
     }
 
     @Override
-    public ItemStack removeItemNoUpdate(int i) {
-        EquipmentSlot s = this.slot(i);
-        if (s == null) {
+    public ItemStack removeItemNoUpdate(int slotIndex) {
+        EquipmentSlot slot = this.slot(slotIndex);
+        if (slot == null) {
             return ItemStack.EMPTY;
         }
 
-        ItemStack cur = this.e.getItemBySlot(s);
-        this.e.setItemSlot(s, ItemStack.EMPTY);
-        return cur;
+        ItemStack currentStack = this.entity.getItemBySlot(slot);
+        this.entity.setItemSlot(slot, ItemStack.EMPTY);
+        return currentStack;
     }
 
     @Override
-    public void setItem(int i, ItemStack stack) {
-        EquipmentSlot s = this.slot(i);
-        if (s != null) {
-            this.e.setItemSlot(s, stack);
+    public void setItem(int slotIndex, ItemStack stack) {
+        EquipmentSlot slot = this.slot(slotIndex);
+        if (slot != null) {
+            this.entity.setItemSlot(slot, stack);
         }
     }
 
@@ -89,19 +89,19 @@ final class EquipContainer implements Container {
     }
 
     @Override
-    public boolean stillValid(Player p) {
-        return this.e.isAlive() && !this.e.isRemoved();
+    public boolean stillValid(Player player) {
+        return this.entity.isAlive() && !this.entity.isRemoved();
     }
 
     @Override
-    public boolean canPlaceItem(int i, ItemStack stack) {
-        return this.slot(i) != null;
+    public boolean canPlaceItem(int slotIndex, ItemStack stack) {
+        return this.slot(slotIndex) != null;
     }
 
     @Override
     public void clearContent() {
-        for (EquipmentSlot s : this.slots) {
-            this.e.setItemSlot(s, ItemStack.EMPTY);
+        for (EquipmentSlot slot : this.slots) {
+            this.entity.setItemSlot(slot, ItemStack.EMPTY);
         }
     }
 }

@@ -23,70 +23,70 @@ public class EntityControlClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.controlmod.exit", 88, Category.MISC));
-		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (p, ctx) -> {
-			targetId = p.targetId();
-			rotatable = p.rotatable();
+		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
+			targetId = payload.targetId();
+			rotatable = payload.rotatable();
 			initRot = targetId >= 0;
 		});
 		ClientTickEvents.START_CLIENT_TICK.register(EntityControlClient::startTick);
 		ClientTickEvents.END_CLIENT_TICK.register(EntityControlClient::endTick);
 	}
 
-	static void startTick(Minecraft mc) {
-		if (mc.player == null || mc.level == null) {
+	static void startTick(Minecraft client) {
+		if (client.player == null || client.level == null) {
 			targetId = -1;
 		} else if (targetId >= 0) {
-			Options o = mc.options;
-			Entity cam = mc.getCameraEntity();
-			if (initRot && cam != null && cam != mc.player) {
-				mc.player.setYRot(cam.getYRot());
-				mc.player.setXRot(cam.getXRot());
+			Options options = client.options;
+			Entity cameraEntity = client.getCameraEntity();
+			if (initRot && cameraEntity != null && cameraEntity != client.player) {
+				client.player.setYRot(cameraEntity.getYRot());
+				client.player.setXRot(cameraEntity.getXRot());
 				initRot = false;
 			}
 
-			boolean gui = mc.gui.screen() != null;
-			float f = 0.0F;
-			float s = 0.0F;
+			boolean hasOpenScreen = client.gui.screen() != null;
+			float forwardImpulse = 0.0F;
+			float strafeImpulse = 0.0F;
 			int flags = 0;
-			if (!gui) {
-				if (o.keyUp.isDown()) {
-					f++;
+			if (!hasOpenScreen) {
+				if (options.keyUp.isDown()) {
+					forwardImpulse++;
 				}
 
-				if (o.keyDown.isDown()) {
-					f--;
+				if (options.keyDown.isDown()) {
+					forwardImpulse--;
 				}
 
-				if (o.keyLeft.isDown()) {
-					s++;
+				if (options.keyLeft.isDown()) {
+					strafeImpulse++;
 				}
 
-				if (o.keyRight.isDown()) {
-					s--;
+				if (options.keyRight.isDown()) {
+					strafeImpulse--;
 				}
 
-				if (o.keyJump.isDown()) {
+				if (options.keyJump.isDown()) {
 					flags |= 1;
 				}
 
-				if (o.keyShift.isDown()) {
+				if (options.keyShift.isDown()) {
 					flags |= 2;
 				}
 
-				if (o.keySprint.isDown()) {
+				if (options.keySprint.isDown()) {
 					flags |= 4;
 				}
 
-				if (o.keyAttack.isDown()) {
+				if (options.keyAttack.isDown()) {
 					flags |= 8;
 				}
 
-				if (o.keyUse.isDown()) {
+				if (options.keyUse.isDown()) {
 					flags |= 16;
 				}
 			}
 
-			while (o.keyInventory.consumeClick()) {
+			while (options.keyInventory.consumeClick()) {
 				flags |= 32;
 			}
 
@@ -94,31 +94,31 @@ public class EntityControlClient implements ClientModInitializer {
 				flags |= 64;
 			}
 
-			while (o.keyAttack.consumeClick()) {
+			while (options.keyAttack.consumeClick()) {
 			}
 
-			while (o.keyUse.consumeClick()) {
+			while (options.keyUse.consumeClick()) {
 			}
 
-			o.keyAttack.setDown(false);
-			o.keyUse.setDown(false);
-			ClientPlayNetworking.send(new InputPayload(f, s, mc.player.getYRot(), mc.player.getXRot(), flags));
+			options.keyAttack.setDown(false);
+			options.keyUse.setDown(false);
+			ClientPlayNetworking.send(new InputPayload(forwardImpulse, strafeImpulse, client.player.getYRot(), client.player.getXRot(), flags));
 		}
 	}
 
-	static void endTick(Minecraft mc) {
-		if (targetId >= 0 && rotatable && mc.player != null) {
-			Entity cam = mc.getCameraEntity();
-			if (cam != null && cam != mc.player) {
-				float y = mc.player.getYRot();
-				float p = Mth.clamp(mc.player.getXRot(), -90.0F, 90.0F);
-				cam.yRotO = cam.getYRot();
-				cam.xRotO = cam.getXRot();
-				cam.setYRot(y);
-				cam.setXRot(p);
-				if (cam instanceof LivingEntity le) {
-					le.setYHeadRot(y);
-					le.setYBodyRot(y);
+	static void endTick(Minecraft client) {
+		if (targetId >= 0 && rotatable && client.player != null) {
+			Entity cameraEntity = client.getCameraEntity();
+			if (cameraEntity != null && cameraEntity != client.player) {
+				float yaw = client.player.getYRot();
+				float pitch = Mth.clamp(client.player.getXRot(), -90.0F, 90.0F);
+				cameraEntity.yRotO = cameraEntity.getYRot();
+				cameraEntity.xRotO = cameraEntity.getXRot();
+				cameraEntity.setYRot(yaw);
+				cameraEntity.setXRot(pitch);
+				if (cameraEntity instanceof LivingEntity livingCameraEntity) {
+					livingCameraEntity.setYHeadRot(yaw);
+					livingCameraEntity.setYBodyRot(yaw);
 				}
 			}
 		}

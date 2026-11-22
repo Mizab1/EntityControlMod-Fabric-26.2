@@ -42,49 +42,49 @@ public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
 	static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
-	static Identifier id(String p) {
-		return Identifier.fromNamespaceAndPath(ID, p);
+	static Identifier id(String path) {
+		return Identifier.fromNamespaceAndPath(ID, path);
 	}
 
 	@Override
 	public void onInitialize() {
 		PayloadTypeRegistry.serverboundPlay().register(InputPayload.TYPE, InputPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
-		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (p, ctx) -> onInput(ctx.player(), p));
+		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 
-		CommandRegistrationCallback.EVENT.register((d, reg, env) -> register(d));
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
 		ServerPlayConnectionEvents.DISCONNECT.register(
 				(handler, server) -> end(server, handler.getPlayer().getUUID(), handler.getPlayer(), null)
 		);
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-			for (UUID u : new ArrayList<>(SESSIONS.keySet())) {
-				end(server, u, null, null);
+			for (UUID controllerUuid : new ArrayList<>(SESSIONS.keySet())) {
+				end(server, controllerUuid, null, null);
 			}
 		});
 	}
 
-	static void register(CommandDispatcher<CommandSourceStack> d) {
-		d.register(
+	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(
 				Commands.literal("control")
-						.then(Commands.literal("stop").executes(c -> {
-							ServerPlayer p = c.getSource().getPlayerOrException();
-							if (!SESSIONS.containsKey(p.getUUID())) {
-								c.getSource().sendFailure(Component.literal("You are not controlling anyone."));
+						.then(Commands.literal("stop").executes(context -> {
+							ServerPlayer player = context.getSource().getPlayerOrException();
+							if (!SESSIONS.containsKey(player.getUUID())) {
+								context.getSource().sendFailure(Component.literal("You are not controlling anyone."));
 								return 0;
 							}
-							end(c.getSource().getServer(), p.getUUID(), p, "Control ended.");
+							end(context.getSource().getServer(), player.getUUID(), player, "Control ended.");
 							return 1;
 						}))
 						.then(
 								Commands.argument("target", EntityArgument.entity())
 										.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-										.executes(c -> {
-											ServerPlayer p = c.getSource().getPlayerOrException();
-											Entity e = EntityArgument.getEntity(c, "target");
-											String err = start(c.getSource().getServer(), p, e);
-											if (err != null) {
-												c.getSource().sendFailure(Component.literal(err));
+										.executes(context -> {
+											ServerPlayer player = context.getSource().getPlayerOrException();
+											Entity targetEntity = EntityArgument.getEntity(context, "target");
+											String errorMessage = start(context.getSource().getServer(), player, targetEntity);
+											if (errorMessage != null) {
+												context.getSource().sendFailure(Component.literal(errorMessage));
 												return 0;
 											}
 											return 1;
@@ -93,259 +93,259 @@ public class EntityControl implements ModInitializer {
 		);
 	}
 
-	static ServerPlayer player(MinecraftServer server, UUID u) {
-		return server.getPlayerList().getPlayer(u);
+	static ServerPlayer player(MinecraftServer server, UUID playerUuid) {
+		return server.getPlayerList().getPlayer(playerUuid);
 	}
 
-	static Entity find(MinecraftServer server, UUID u) {
-		for (ServerLevel l : server.getAllLevels()) {
-			Entity e = l.getEntity(u);
-			if (e != null) {
-				return e;
+	static Entity find(MinecraftServer server, UUID entityUuid) {
+		for (ServerLevel level : server.getAllLevels()) {
+			Entity entity = level.getEntity(entityUuid);
+			if (entity != null) {
+				return entity;
 			}
 		}
 		return null;
 	}
 
-	static boolean isTarget(UUID u) {
-		for (Session s : SESSIONS.values()) {
-			if (s.target.equals(u)) {
+	static boolean isTarget(UUID entityUuid) {
+		for (Session session : SESSIONS.values()) {
+			if (session.target.equals(entityUuid)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	static String start(MinecraftServer server, ServerPlayer p, Entity e) {
-		if (SESSIONS.containsKey(p.getUUID())) {
+	static String start(MinecraftServer server, ServerPlayer player, Entity targetEntity) {
+		if (SESSIONS.containsKey(player.getUUID())) {
 			return "You are already controlling someone (/control stop to quit).";
 		}
 
-		if (!(e instanceof LivingEntity t)) {
+		if (!(targetEntity instanceof LivingEntity livingTarget)) {
 			return "Invalid target (must be a player or a mob).";
 		}
 
-		if (t == p) {
+		if (livingTarget == player) {
 			return "You cannot control yourself.";
 		}
 
-		if (t instanceof Mannequin || t instanceof ArmorStand || t instanceof EnderDragon) {
+		if (livingTarget instanceof Mannequin || livingTarget instanceof ArmorStand || livingTarget instanceof EnderDragon) {
 			return "This entity cannot be controlled.";
 		}
 
-		if (!t.isAlive()) {
+		if (!livingTarget.isAlive()) {
 			return "Target is dead.";
 		}
 
-		if (isTarget(t.getUUID()) || SESSIONS.containsKey(t.getUUID())) {
+		if (isTarget(livingTarget.getUUID()) || SESSIONS.containsKey(livingTarget.getUUID())) {
 			return "This target is already being controlled.";
 		}
 
-		ServerLevel bodyLevel = p.level();
-		Session s = new Session(
-				p.getUUID(),
-				t.getUUID(),
+		ServerLevel bodyLevel = player.level();
+		Session session = new Session(
+				player.getUUID(),
+				livingTarget.getUUID(),
 				bodyLevel.dimension(),
-				p.getX(),
-				p.getY(),
-				p.getZ(),
-				p.getYRot(),
-				p.getXRot()
+				player.getX(),
+				player.getY(),
+				player.getZ(),
+				player.getYRot(),
+				player.getXRot()
 		);
-		s.yaw = t.getYRot();
-		s.pitch = t.getXRot();
-		s.wasInvulnerable = p.isInvulnerable();
+		session.yaw = livingTarget.getYRot();
+		session.pitch = livingTarget.getXRot();
+		session.wasInvulnerable = player.isInvulnerable();
 
-		if (t instanceof Mob m) {
-			s.wasNoAi = m.isNoAi();
-			m.setNoAi(true);
+		if (livingTarget instanceof Mob mobTarget) {
+			session.wasNoAi = mobTarget.isNoAi();
+			mobTarget.setNoAi(true);
 		}
 
-		SESSIONS.put(p.getUUID(), s);
-		spawnBody(server, bodyLevel, p, s);
-		p.closeContainer();
-		p.setInvulnerable(true);
-		p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
-		p.setCamera(t);
-		ServerPlayNetworking.send(p, new StatePayload(t.getId(), !(t instanceof ServerPlayer)));
+		SESSIONS.put(player.getUUID(), session);
+		spawnBody(server, bodyLevel, player, session);
+		player.closeContainer();
+		player.setInvulnerable(true);
+		player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
+		player.setCamera(livingTarget);
+		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), !(livingTarget instanceof ServerPlayer)));
 
-		if (t instanceof ServerPlayer v) {
-			v.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
+		if (livingTarget instanceof ServerPlayer targetPlayer) {
+			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
 		return null;
 	}
 
-	static void spawnBody(MinecraftServer server, ServerLevel lvl, ServerPlayer p, Session s) {
+	static void spawnBody(MinecraftServer server, ServerLevel level, ServerPlayer player, Session session) {
 		try {
-			lvl.setChunkForced((int) Math.floor(s.bx) >> 4, (int) Math.floor(s.bz) >> 4, true);
-			int[] a = UUIDUtil.uuidToIntArray(p.getUUID());
-			String cmd = String.format(
+			level.setChunkForced((int) Math.floor(session.bodyX) >> 4, (int) Math.floor(session.bodyZ) >> 4, true);
+			int[] uuidIntArray = UUIDUtil.uuidToIntArray(player.getUUID());
+			String command = String.format(
 					Locale.ROOT,
 					"summon minecraft:mannequin %.3f %.3f %.3f {profile:{name:\"%s\",id:[I;%d,%d,%d,%d]},immovable:1b,Invulnerable:1b,hide_description:1b,Tags:[\"%s\"],Rotation:[%.1ff,0.0f]}",
-					s.bx,
-					s.by,
-					s.bz,
-					p.getName().getString(),
-					a[0],
-					a[1],
-					a[2],
-					a[3],
-					s.tag,
-					s.byaw
+					session.bodyX,
+					session.bodyY,
+					session.bodyZ,
+					player.getName().getString(),
+					uuidIntArray[0],
+					uuidIntArray[1],
+					uuidIntArray[2],
+					uuidIntArray[3],
+					session.tag,
+					session.bodyYaw
 			);
 			server.getCommands().performPrefixedCommand(
-					server.createCommandSourceStack().withLevel(lvl).withSuppressedOutput(),
-					cmd
+					server.createCommandSourceStack().withLevel(level).withSuppressedOutput(),
+					command
 			);
 		} catch (Exception ignored) {
 		}
 	}
 
-	static void removeBody(MinecraftServer server, Session s) {
-		ServerLevel lvl = server.getLevel(s.bodyDim);
-		if (lvl != null) {
-			AABB box = new AABB(s.bx - 2.0, s.by - 2.0, s.bz - 2.0, s.bx + 2.0, s.by + 3.0, s.bz + 2.0);
-			for (Mannequin m : lvl.getEntitiesOfClass(Mannequin.class, box, mx -> mx.entityTags().contains(s.tag))) {
-				m.discard();
+	static void removeBody(MinecraftServer server, Session session) {
+		ServerLevel level = server.getLevel(session.bodyDim);
+		if (level != null) {
+			AABB box = new AABB(session.bodyX - 2.0, session.bodyY - 2.0, session.bodyZ - 2.0, session.bodyX + 2.0, session.bodyY + 3.0, session.bodyZ + 2.0);
+			for (Mannequin mannequin : level.getEntitiesOfClass(Mannequin.class, box, entity -> entity.entityTags().contains(session.tag))) {
+				mannequin.discard();
 			}
-			lvl.setChunkForced((int) Math.floor(s.bx) >> 4, (int) Math.floor(s.bz) >> 4, false);
+			level.setChunkForced((int) Math.floor(session.bodyX) >> 4, (int) Math.floor(session.bodyZ) >> 4, false);
 		}
 	}
 
-	static void end(MinecraftServer server, UUID id, ServerPlayer known, String msg) {
-		Session s = SESSIONS.remove(id);
-		if (s != null) {
-			ServerPlayer p = known != null ? known : player(server, id);
-			Entity t = find(server, s.target);
-			if (t instanceof Mob m) {
-				m.setNoAi(s.wasNoAi);
+	static void end(MinecraftServer server, UUID controllerUuid, ServerPlayer knownPlayer, String message) {
+		Session session = SESSIONS.remove(controllerUuid);
+		if (session != null) {
+			ServerPlayer player = knownPlayer != null ? knownPlayer : player(server, controllerUuid);
+			Entity targetEntity = find(server, session.target);
+			if (targetEntity instanceof Mob mobTarget) {
+				mobTarget.setNoAi(session.wasNoAi);
 			}
 
-			if (t instanceof ServerPlayer v) {
-				v.removeEffect(MobEffects.SLOWNESS);
-				v.sendSystemMessage(Component.literal("You regain control of your body."));
+			if (targetEntity instanceof ServerPlayer victimPlayer) {
+				victimPlayer.removeEffect(MobEffects.SLOWNESS);
+				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 
-			removeBody(server, s);
-			if (p != null) {
-				p.closeContainer();
-				p.removeEffect(MobEffects.INVISIBILITY);
-				p.setInvulnerable(s.wasInvulnerable);
-				ServerLevel bl = server.getLevel(s.bodyDim);
-				if (bl != null) {
-					p.teleportTo(bl, s.bx, s.by, s.bz, Set.of(), s.byaw, s.bpitch, true);
+			removeBody(server, session);
+			if (player != null) {
+				player.closeContainer();
+				player.removeEffect(MobEffects.INVISIBILITY);
+				player.setInvulnerable(session.wasInvulnerable);
+				ServerLevel bodyLevel = server.getLevel(session.bodyDim);
+				if (bodyLevel != null) {
+					player.teleportTo(bodyLevel, session.bodyX, session.bodyY, session.bodyZ, Set.of(), session.bodyYaw, session.bodyPitch, true);
 				}
 
-				p.setCamera(null);
-				if (p.connection != null) {
-					ServerPlayNetworking.send(p, new StatePayload(-1, false));
+				player.setCamera(null);
+				if (player.connection != null) {
+					ServerPlayNetworking.send(player, new StatePayload(-1, false));
 				}
 
-				if (msg != null) {
-					p.sendSystemMessage(Component.literal(msg));
+				if (message != null) {
+					player.sendSystemMessage(Component.literal(message));
 				}
-			}
-		}
-	}
-
-	static void onInput(ServerPlayer p, InputPayload in) {
-		Session s = SESSIONS.get(p.getUUID());
-		if (s != null
-				&& Float.isFinite(in.fwd())
-				&& Float.isFinite(in.strafe())
-				&& Float.isFinite(in.yaw())
-				&& Float.isFinite(in.pitch())) {
-			s.fwd = Math.max(-1.0F, Math.min(1.0F, in.fwd()));
-			s.strafe = Math.max(-1.0F, Math.min(1.0F, in.strafe()));
-			s.yaw = in.yaw();
-			s.pitch = Math.max(-90.0F, Math.min(90.0F, in.pitch()));
-			s.flags = in.flags();
-
-			MinecraftServer server = p.level().getServer();
-			if ((in.flags() & 64) != 0) {
-				end(server, p.getUUID(), p, "Control ended.");
-			} else if ((in.flags() & 32) != 0 && find(server, s.target) instanceof LivingEntity le) {
-				openInventory(p, le);
 			}
 		}
 	}
 
-	static void openInventory(ServerPlayer p, LivingEntity t) {
-		Component title = Component.literal("Inventory of ").append(t.getName());
-		if (t instanceof ServerPlayer v) {
-			EquipContainer c = new EquipContainer(v, true);
-			p.openMenu(new SimpleMenuProvider((cid, inv, pl) -> new ChestMenu(MenuType.GENERIC_9x1, cid, v.getInventory(), c, 1), title));
+	static void onInput(ServerPlayer player, InputPayload input) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session != null
+				&& Float.isFinite(input.fwd())
+				&& Float.isFinite(input.strafe())
+				&& Float.isFinite(input.yaw())
+				&& Float.isFinite(input.pitch())) {
+			session.fwd = Math.max(-1.0F, Math.min(1.0F, input.fwd()));
+			session.strafe = Math.max(-1.0F, Math.min(1.0F, input.strafe()));
+			session.yaw = input.yaw();
+			session.pitch = Math.max(-90.0F, Math.min(90.0F, input.pitch()));
+			session.flags = input.flags();
+
+			MinecraftServer server = player.level().getServer();
+			if ((input.flags() & 64) != 0) {
+				end(server, player.getUUID(), player, "Control ended.");
+			} else if ((input.flags() & 32) != 0 && find(server, session.target) instanceof LivingEntity livingEntity) {
+				openInventory(player, livingEntity);
+			}
+		}
+	}
+
+	static void openInventory(ServerPlayer player, LivingEntity targetEntity) {
+		Component title = Component.literal("Inventory of ").append(targetEntity.getName());
+		if (targetEntity instanceof ServerPlayer targetPlayer) {
+			EquipContainer equipContainer = new EquipContainer(targetPlayer, true);
+			player.openMenu(new SimpleMenuProvider((containerId, playerInventory, playerEntity) -> new ChestMenu(MenuType.GENERIC_9x1, containerId, targetPlayer.getInventory(), equipContainer, 1), title));
 		} else {
-			EquipContainer c = new EquipContainer(t, false);
-			p.openMenu(new SimpleMenuProvider((cid, inv, pl) -> new ChestMenu(MenuType.GENERIC_9x1, cid, inv, c, 1), title));
+			EquipContainer equipContainer = new EquipContainer(targetEntity, false);
+			player.openMenu(new SimpleMenuProvider((containerId, playerInventory, playerEntity) -> new ChestMenu(MenuType.GENERIC_9x1, containerId, playerInventory, equipContainer, 1), title));
 		}
 	}
 
 	void tick(MinecraftServer server) {
-		for (Session s : new ArrayList<>(SESSIONS.values())) {
-			ServerPlayer p = player(server, s.controller);
-			if (p == null) {
-				end(server, s.controller, null, null);
-			} else if (find(server, s.target) instanceof LivingEntity t && t.isAlive()) {
-				if (p.getCamera() != t) {
-					p.setCamera(t);
+		for (Session session : new ArrayList<>(SESSIONS.values())) {
+			ServerPlayer controllerPlayer = player(server, session.controller);
+			if (controllerPlayer == null) {
+				end(server, session.controller, null, null);
+			} else if (find(server, session.target) instanceof LivingEntity targetEntity && targetEntity.isAlive()) {
+				if (controllerPlayer.getCamera() != targetEntity) {
+					controllerPlayer.setCamera(targetEntity);
 				}
 
 				if (server.getTickCount() % 10 == 0) {
-					p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
-					if (t instanceof ServerPlayer v) {
-						v.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 30, 0, false, false, false));
+					controllerPlayer.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
+					if (targetEntity instanceof ServerPlayer victimPlayer) {
+						victimPlayer.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 30, 0, false, false, false));
 					}
 				}
 
-				ServerLevel lvl = (ServerLevel) t.level();
-				if (t instanceof ServerPlayer v) {
-					pushVictim(v, s);
+				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
+				if (targetEntity instanceof ServerPlayer victimPlayer) {
+					pushVictim(victimPlayer, session);
 				} else {
-					Drive.drive(lvl, t, s);
+					Drive.drive(targetLevel, targetEntity, session);
 				}
 
-				if (s.attackCd > 0) {
-					s.attackCd--;
+				if (session.attackCd > 0) {
+					session.attackCd--;
 				}
 
-				if (s.useCd > 0) {
-					s.useCd--;
+				if (session.useCd > 0) {
+					session.useCd--;
 				}
 
-				if (s.attack() && s.attackCd <= 0) {
-					Drive.attack(lvl, t, p);
-					s.attackCd = 12;
+				if (session.attack() && session.attackCd <= 0) {
+					Drive.attack(targetLevel, targetEntity, controllerPlayer);
+					session.attackCd = 12;
 				}
 
-				if (s.use() && s.useCd <= 0) {
-					Drive.use(lvl, t, p, s);
-					s.useCd = 15;
+				if (session.use() && session.useCd <= 0) {
+					Drive.use(targetLevel, targetEntity, controllerPlayer, session);
+					session.useCd = 15;
 				}
 			} else {
-				end(server, s.controller, p, "The target is no longer available: control ended.");
+				end(server, session.controller, controllerPlayer, "The target is no longer available: control ended.");
 			}
 		}
 	}
 
-	static void pushVictim(ServerPlayer v, Session s) {
-		if (s.fwd != 0.0F || s.strafe != 0.0F || s.jump()) {
-			double yaw = Math.toRadians(v.getYRot());
+	static void pushVictim(ServerPlayer victimPlayer, Session session) {
+		if (session.fwd != 0.0F || session.strafe != 0.0F || session.jump()) {
+			double yaw = Math.toRadians(victimPlayer.getYRot());
 			double sin = Math.sin(yaw);
 			double cos = Math.cos(yaw);
-			double mx = -sin * s.fwd + cos * s.strafe;
-			double mz = cos * s.fwd + sin * s.strafe;
-			double len = Math.sqrt(mx * mx + mz * mz);
-			if (len > 1.0) {
-				mx /= len;
-				mz /= len;
+			double motionX = -sin * session.fwd + cos * session.strafe;
+			double motionZ = cos * session.fwd + sin * session.strafe;
+			double length = Math.sqrt(motionX * motionX + motionZ * motionZ);
+			if (length > 1.0) {
+				motionX /= length;
+				motionZ /= length;
 			}
 
-			Vec3 dm = v.getDeltaMovement();
-			double ny = s.jump() && v.onGround() ? 0.42 : dm.y;
-			v.setDeltaMovement(dm.x + mx * 0.06, ny, dm.z + mz * 0.06);
-			v.connection.send(new ClientboundSetEntityMotionPacket(v));
+			Vec3 deltaMovement = victimPlayer.getDeltaMovement();
+			double newDeltaY = session.jump() && victimPlayer.onGround() ? 0.42 : deltaMovement.y;
+			victimPlayer.setDeltaMovement(deltaMovement.x + motionX * 0.06, newDeltaY, deltaMovement.z + motionZ * 0.06);
+			victimPlayer.connection.send(new ClientboundSetEntityMotionPacket(victimPlayer));
 		}
 	}
 }

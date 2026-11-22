@@ -8,11 +8,11 @@ final class Session {
     final UUID controller;
     final UUID target;
     final ResourceKey<Level> bodyDim;
-    final double bx;
-    final double by;
-    final double bz;
-    final float byaw;
-    final float bpitch;
+    final double bodyX;
+    final double bodyY;
+    final double bodyZ;
+    final float bodyYaw;
+    final float bodyPitch;
     final String tag;
     boolean wasInvulnerable;
     boolean wasNoAi;
@@ -25,15 +25,15 @@ final class Session {
     int useCd;
     int dash;
 
-    Session(UUID controller, UUID target, ResourceKey<Level> dim, double bx, double by, double bz, float byaw, float bpitch) {
+    Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;
         this.target = target;
-        this.bodyDim = dim;
-        this.bx = bx;
-        this.by = by;
-        this.bz = bz;
-        this.byaw = byaw;
-        this.bpitch = bpitch;
+        this.bodyDim = bodyDim;
+        this.bodyX = bodyX;
+        this.bodyY = bodyY;
+        this.bodyZ = bodyZ;
+        this.bodyYaw = bodyYaw;
+        this.bodyPitch = bodyPitch;
         this.tag = "controlmod_body_" + controller;
     }
 
