@@ -10,9 +10,11 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 public class EntityControlClient implements ClientModInitializer {
 	static volatile int targetId = -1;
@@ -90,8 +92,15 @@ public class EntityControlClient implements ClientModInitializer {
 				}
 			}
 
-			while (options.keyInventory.consumeClick()) {
-				flags |= 32;
+			boolean controllingPlayer = (targetId >= 0 && cameraEntity instanceof Player && cameraEntity != client.player);
+			if (controllingPlayer) {
+				if (options.keyInventory.consumeClick()) {
+					client.gui.setScreen(new InventoryScreen(client.player));
+				}
+			} else {
+				while (options.keyInventory.consumeClick()) {
+					flags |= 32;
+				}
 			}
 
 			while (EXIT.consumeClick()) {

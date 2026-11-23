@@ -203,11 +203,14 @@ final class Drive {
 
     static void attack(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller) {
         if (controlledEntity instanceof ServerPlayer player) {
+            EntityControl.copyInventory(controller.getInventory(), player.getInventory());
             LivingEntity victim = pick(level, controlledEntity, controller, 3.0);
             player.swing(InteractionHand.MAIN_HAND);
             if (victim != null) {
                 player.attack(victim);
             }
+            EntityControl.copyInventory(player.getInventory(), controller.getInventory());
+            controller.inventoryMenu.broadcastChanges();
         } else if (controlledEntity instanceof Mob mob && mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
             mob.swing(InteractionHand.MAIN_HAND);
             LivingEntity victim = pick(level, controlledEntity, controller, 3.5);
@@ -222,7 +225,10 @@ final class Drive {
         Vec3 eye = controlledEntity.getEyePosition();
         Vec3 look = controlledEntity.getLookAngle();
         if (controlledEntity instanceof ServerPlayer player) {
+            EntityControl.copyInventory(controller.getInventory(), player.getInventory());
             player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
+            EntityControl.copyInventory(player.getInventory(), controller.getInventory());
+            controller.inventoryMenu.broadcastChanges();
         } else if (controlledEntity instanceof Creeper creeper) {
             creeper.ignite();
         } else if (SKELETONS.contains(entityType)) {

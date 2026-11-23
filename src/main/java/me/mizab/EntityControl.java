@@ -3,6 +3,7 @@ package me.mizab;
 import com.mojang.brigadier.CommandDispatcher;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -33,14 +34,38 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
 	static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+	public static void copyInventory(Inventory from, Inventory to) {
+		for (int i = 0; i < from.getContainerSize() && i < to.getContainerSize(); i++) {
+			to.setItem(i, from.getItem(i).copy());
+		}
+		to.setSelectedSlot(from.getSelectedSlot());
+	}
+
+	public static List<ItemStack> saveInventory(Inventory inv) {
+		List<ItemStack> list = new ArrayList<>(inv.getContainerSize());
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			list.add(inv.getItem(i).copy());
+		}
+		return list;
+	}
+
+	public static void restoreInventory(List<ItemStack> saved, int selectedSlot, Inventory inv) {
+		for (int i = 0; i < saved.size() && i < inv.getContainerSize(); i++) {
+			inv.setItem(i, saved.get(i).copy());
+		}
+		inv.setSelectedSlot(selectedSlot);
+	}
 
 	static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(ID, path);
@@ -170,6 +195,12 @@ public class EntityControl implements ModInitializer {
 		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), true));
 
 		if (livingTarget instanceof ServerPlayer targetPlayer) {
+			session.savedControllerInventory = saveInventory(player.getInventory());
+			session.savedControllerSelectedSlot = player.getInventory().getSelectedSlot();
+			copyInventory(targetPlayer.getInventory(), player.getInventory());
+			player.inventoryMenu.broadcastChanges();
+			session.lastControllerChangeCount = player.getInventory().getTimesChanged();
+			session.lastVictimChangeCount = targetPlayer.getInventory().getTimesChanged();
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -227,6 +258,18 @@ public class EntityControl implements ModInitializer {
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 
+			if (session.savedControllerInventory != null) {
+				if (targetEntity instanceof ServerPlayer victimPlayer && player != null) {
+					copyInventory(player.getInventory(), victimPlayer.getInventory());
+					victimPlayer.inventoryMenu.broadcastChanges();
+				}
+				if (player != null) {
+					restoreInventory(session.savedControllerInventory, session.savedControllerSelectedSlot, player.getInventory());
+					player.inventoryMenu.broadcastChanges();
+				}
+				session.savedControllerInventory = null;
+			}
+
 			removeBody(server, session);
 			if (player != null) {
 				player.closeContainer();
@@ -272,14 +315,12 @@ public class EntityControl implements ModInitializer {
 	}
 
 	static void openInventory(ServerPlayer player, LivingEntity targetEntity) {
-		Component title = Component.literal("Inventory of ").append(targetEntity.getName());
-		if (targetEntity instanceof ServerPlayer targetPlayer) {
-			EquipContainer equipContainer = new EquipContainer(targetPlayer, true);
-			player.openMenu(new SimpleMenuProvider((containerId, playerInventory, playerEntity) -> new ChestMenu(MenuType.GENERIC_9x1, containerId, targetPlayer.getInventory(), equipContainer, 1), title));
-		} else {
-			EquipContainer equipContainer = new EquipContainer(targetEntity, false);
-			player.openMenu(new SimpleMenuProvider((containerId, playerInventory, playerEntity) -> new ChestMenu(MenuType.GENERIC_9x1, containerId, playerInventory, equipContainer, 1), title));
+		if (targetEntity instanceof ServerPlayer) {
+			return;
 		}
+		Component title = Component.literal("Equipment of ").append(targetEntity.getName());
+		EquipContainer equipContainer = new EquipContainer(targetEntity, false);
+		player.openMenu(new SimpleMenuProvider((containerId, playerInventory, playerEntity) -> new ChestMenu(MenuType.GENERIC_9x1, containerId, playerInventory, equipContainer, 1), title));
 	}
 
 	void tick(MinecraftServer server) {
@@ -299,6 +340,25 @@ public class EntityControl implements ModInitializer {
 				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
 					pushVictim(victimPlayer, session);
+					if (victimPlayer.getInventory().getSelectedSlot() != controllerPlayer.getInventory().getSelectedSlot()) {
+						victimPlayer.getInventory().setSelectedSlot(controllerPlayer.getInventory().getSelectedSlot());
+					}
+
+					int controllerChanges = controllerPlayer.getInventory().getTimesChanged();
+					if (controllerChanges != session.lastControllerChangeCount) {
+						copyInventory(controllerPlayer.getInventory(), victimPlayer.getInventory());
+						victimPlayer.inventoryMenu.broadcastChanges();
+						session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
+						session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
+					} else {
+						int victimChanges = victimPlayer.getInventory().getTimesChanged();
+						if (victimChanges != session.lastVictimChangeCount) {
+							copyInventory(victimPlayer.getInventory(), controllerPlayer.getInventory());
+							controllerPlayer.inventoryMenu.broadcastChanges();
+							session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
+							session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
+						}
+					}
 				} else {
 					Drive.drive(targetLevel, targetEntity, session);
 				}

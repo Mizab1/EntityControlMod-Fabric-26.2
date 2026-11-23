@@ -1,7 +1,9 @@
 package me.mizab;
 
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 final class Session {
@@ -24,6 +26,10 @@ final class Session {
     int attackCd;
     int useCd;
     int dash;
+    List<ItemStack> savedControllerInventory = null;
+    int savedControllerSelectedSlot = 0;
+    int lastControllerChangeCount = -1;
+    int lastVictimChangeCount = -1;
 
     Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;
