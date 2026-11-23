@@ -167,7 +167,7 @@ public class EntityControl implements ModInitializer {
 		player.setInvulnerable(true);
 		player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
 		player.setCamera(livingTarget);
-		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), !(livingTarget instanceof ServerPlayer)));
+		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), true));
 
 		if (livingTarget instanceof ServerPlayer targetPlayer) {
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
@@ -301,7 +301,8 @@ public class EntityControl implements ModInitializer {
 
 				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
-					pushVictim(victimPlayer, session);
+//					pushVictim(victimPlayer, session);
+					Drive.drive(targetLevel, victimPlayer, session);
 				} else {
 					Drive.drive(targetLevel, targetEntity, session);
 				}

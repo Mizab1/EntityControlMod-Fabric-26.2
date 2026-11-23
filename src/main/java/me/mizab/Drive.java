@@ -90,11 +90,11 @@ final class Drive {
         } else if (swim) {
             speed = Math.max(0.08, Math.min(0.25, attr(entity, Attributes.MOVEMENT_SPEED, 0.2)));
         } else {
-            speed = Math.max(0.1, Math.min(0.4, attr(entity, Attributes.MOVEMENT_SPEED, 0.2)));
+            speed = Math.max(0.2, Math.min(0.4, attr(entity, Attributes.MOVEMENT_SPEED, 0.2)));
         }
 
         if (session.sprint()) {
-            speed *= 1.3;
+            speed *= 1.7;
         }
 
         if (session.sneak() && !fly && !swim) {
