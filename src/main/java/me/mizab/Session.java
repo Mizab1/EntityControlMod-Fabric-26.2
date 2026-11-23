@@ -32,6 +32,8 @@ public final class Session {
     public int lastVictimChangeCount = -1;
     public int lastVictimFoodLevel = -1;
     public float lastVictimSaturation = -1.0f;
+    public float lastSentVictimYaw = Float.NaN;
+    public float lastSentVictimPitch = Float.NaN;
 
     public Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;

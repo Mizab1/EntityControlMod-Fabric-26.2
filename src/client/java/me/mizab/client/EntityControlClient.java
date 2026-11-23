@@ -3,6 +3,7 @@ package me.mizab.client;
 import me.mizab.EntityControl;
 import me.mizab.HungerPayload;
 import me.mizab.InputPayload;
+import me.mizab.PossessedLookPayload;
 import me.mizab.PossessedPayload;
 import me.mizab.StatePayload;
 import net.fabricmc.api.ClientModInitializer;
@@ -11,6 +12,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
@@ -27,6 +29,9 @@ import net.minecraft.world.entity.player.Player;
 
 public class EntityControlClient implements ClientModInitializer {
 	public static volatile boolean isVictimPossessed = false;
+	public static volatile float victimTargetYaw;
+	public static volatile float victimTargetPitch;
+	public static volatile boolean hasVictimLook = false;
 	private static final Identifier VIGNETTE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/vignette.png");
 	public static volatile int victimFoodLevel = 20;
 	public static volatile float victimSaturation = 5.0f;
@@ -62,6 +67,31 @@ public class EntityControlClient implements ClientModInitializer {
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedPayload.TYPE, (payload, context) -> {
 			isVictimPossessed = payload.possessed();
+			if (!payload.possessed()) {
+				hasVictimLook = false;
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
+			Minecraft client = Minecraft.getInstance();
+			if (client.player != null) {
+				float delta = Mth.wrapDegrees(payload.yaw() - client.player.getYRot());
+				victimTargetYaw = client.player.getYRot() + delta;
+				victimTargetPitch = payload.pitch();
+				hasVictimLook = true;
+
+				client.player.setYRot(victimTargetYaw);
+				client.player.setXRot(victimTargetPitch);
+				client.player.yRotO = victimTargetYaw;
+				client.player.xRotO = victimTargetPitch;
+				client.player.setYHeadRot(victimTargetYaw);
+				client.player.yHeadRotO = victimTargetYaw;
+				client.player.setYBodyRot(victimTargetYaw);
+				client.player.yBodyRotO = victimTargetYaw;
+			} else {
+				victimTargetYaw = payload.yaw();
+				victimTargetPitch = payload.pitch();
+				hasVictimLook = true;
+			}
 		});
 
 		HudElementRegistry.attachElementBefore(
@@ -95,6 +125,16 @@ public class EntityControlClient implements ClientModInitializer {
 		if (client.player == null || client.level == null) {
 			targetId = -1;
 			isVictimPossessed = false;
+			hasVictimLook = false;
+		} else if (isVictimPossessed && hasVictimLook) {
+			client.player.setYRot(victimTargetYaw);
+			client.player.setXRot(victimTargetPitch);
+			client.player.yRotO = victimTargetYaw;
+			client.player.xRotO = victimTargetPitch;
+			client.player.setYHeadRot(victimTargetYaw);
+			client.player.yHeadRotO = victimTargetYaw;
+			client.player.setYBodyRot(victimTargetYaw);
+			client.player.yBodyRotO = victimTargetYaw;
 		} else if (targetId >= 0) {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
@@ -174,7 +214,14 @@ public class EntityControlClient implements ClientModInitializer {
 	}
 
 	static void endTick(Minecraft client) {
-		if (targetId >= 0 && rotatable && client.player != null) {
+		if (isVictimPossessed && hasVictimLook && client.player != null) {
+			client.player.yRotO = client.player.getYRot();
+			client.player.xRotO = client.player.getXRot();
+			client.player.setYRot(victimTargetYaw);
+			client.player.setXRot(victimTargetPitch);
+			client.player.setYHeadRot(victimTargetYaw);
+			client.player.setYBodyRot(victimTargetYaw);
+		} else if (targetId >= 0 && rotatable && client.player != null) {
 			Entity cameraEntity = client.getCameraEntity();
 			if (cameraEntity != null && cameraEntity != client.player) {
 				float yaw = client.player.getYRot();

@@ -78,6 +78,7 @@ public class EntityControl implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedPayload.TYPE, PossessedPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PossessedLookPayload.TYPE, PossessedLookPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
@@ -244,6 +245,9 @@ public class EntityControl implements ModInitializer {
 			session.lastVictimFoodLevel = food.getFoodLevel();
 			session.lastVictimSaturation = food.getSaturationLevel();
 			ServerPlayNetworking.send(targetPlayer, new PossessedPayload(true));
+			ServerPlayNetworking.send(targetPlayer, new PossessedLookPayload(session.yaw, session.pitch));
+			session.lastSentVictimYaw = session.yaw;
+			session.lastSentVictimPitch = session.pitch;
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -350,6 +354,21 @@ public class EntityControl implements ModInitializer {
 			session.flags = input.flags();
 
 			MinecraftServer server = player.level().getServer();
+			if (find(server, session.target) instanceof ServerPlayer victimPlayer) {
+				victimPlayer.setYRot(session.yaw);
+				victimPlayer.setXRot(session.pitch);
+				victimPlayer.setYHeadRot(session.yaw);
+				victimPlayer.setYBodyRot(session.yaw);
+
+				if (Float.isNaN(session.lastSentVictimYaw)
+						|| Math.abs(session.yaw - session.lastSentVictimYaw) > 0.01F
+						|| Math.abs(session.pitch - session.lastSentVictimPitch) > 0.01F) {
+					ServerPlayNetworking.send(victimPlayer, new PossessedLookPayload(session.yaw, session.pitch));
+					session.lastSentVictimYaw = session.yaw;
+					session.lastSentVictimPitch = session.pitch;
+				}
+			}
+
 			if ((input.flags() & 64) != 0) {
 				end(server, player.getUUID(), player, "Control ended.");
 			} else if ((input.flags() & 32) != 0 && find(server, session.target) instanceof LivingEntity livingEntity) {
@@ -444,6 +463,14 @@ public class EntityControl implements ModInitializer {
 		victimPlayer.setXRot(session.pitch);
 		victimPlayer.setYHeadRot(session.yaw);
 		victimPlayer.setYBodyRot(session.yaw);
+
+		if (Float.isNaN(session.lastSentVictimYaw)
+				|| Math.abs(session.yaw - session.lastSentVictimYaw) > 0.01F
+				|| Math.abs(session.pitch - session.lastSentVictimPitch) > 0.01F) {
+			ServerPlayNetworking.send(victimPlayer, new PossessedLookPayload(session.yaw, session.pitch));
+			session.lastSentVictimYaw = session.yaw;
+			session.lastSentVictimPitch = session.pitch;
+		}
 
 		if (session.fwd != 0.0F || session.strafe != 0.0F || session.jump()) {
 			double yaw = Math.toRadians(session.yaw);
