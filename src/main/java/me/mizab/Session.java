@@ -6,32 +6,32 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-final class Session {
-    final UUID controller;
-    final UUID target;
-    final ResourceKey<Level> bodyDim;
-    final double bodyX;
-    final double bodyY;
-    final double bodyZ;
-    final float bodyYaw;
-    final float bodyPitch;
-    final String tag;
-    boolean wasInvulnerable;
-    boolean wasNoAi;
-    float fwd;
-    float strafe;
-    float yaw;
-    float pitch;
-    int flags;
-    int attackCd;
-    int useCd;
-    int dash;
-    List<ItemStack> savedControllerInventory = null;
-    int savedControllerSelectedSlot = 0;
-    int lastControllerChangeCount = -1;
-    int lastVictimChangeCount = -1;
+public final class Session {
+    public final UUID controller;
+    public final UUID target;
+    public final ResourceKey<Level> bodyDim;
+    public final double bodyX;
+    public final double bodyY;
+    public final double bodyZ;
+    public final float bodyYaw;
+    public final float bodyPitch;
+    public final String tag;
+    public boolean wasInvulnerable;
+    public boolean wasNoAi;
+    public float fwd;
+    public float strafe;
+    public float yaw;
+    public float pitch;
+    public int flags;
+    public int attackCd;
+    public int useCd;
+    public int dash;
+    public List<ItemStack> savedControllerInventory = null;
+    public int savedControllerSelectedSlot = 0;
+    public int lastControllerChangeCount = -1;
+    public int lastVictimChangeCount = -1;
 
-    Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
+    public Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;
         this.target = target;
         this.bodyDim = bodyDim;

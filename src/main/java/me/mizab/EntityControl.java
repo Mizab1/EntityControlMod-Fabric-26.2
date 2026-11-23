@@ -122,7 +122,7 @@ public class EntityControl implements ModInitializer {
 		return server.getPlayerList().getPlayer(playerUuid);
 	}
 
-	static Entity find(MinecraftServer server, UUID entityUuid) {
+	public static Entity find(MinecraftServer server, UUID entityUuid) {
 		for (ServerLevel level : server.getAllLevels()) {
 			Entity entity = level.getEntity(entityUuid);
 			if (entity != null) {
@@ -132,13 +132,48 @@ public class EntityControl implements ModInitializer {
 		return null;
 	}
 
-	static boolean isTarget(UUID entityUuid) {
+	public static Session getSession(UUID controllerUuid) {
+		return SESSIONS.get(controllerUuid);
+	}
+
+	public static boolean inventoriesEqual(Inventory a, Inventory b) {
+		if (a.getContainerSize() != b.getContainerSize()) {
+			return false;
+		}
+		for (int i = 0; i < a.getContainerSize(); i++) {
+			if (!ItemStack.matches(a.getItem(i), b.getItem(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	public static boolean isControlling(UUID playerUuid) {
+		return SESSIONS.containsKey(playerUuid);
+	}
+
+	public static boolean isTarget(UUID entityUuid) {
 		for (Session session : SESSIONS.values()) {
 			if (session.target.equals(entityUuid)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	public static void syncVictimPickup(ServerPlayer victimPlayer) {
+		for (Session session : SESSIONS.values()) {
+			if (session.target.equals(victimPlayer.getUUID())) {
+				ServerPlayer controller = player(victimPlayer.level().getServer(), session.controller);
+				if (controller != null) {
+					copyInventory(victimPlayer.getInventory(), controller.getInventory());
+					controller.inventoryMenu.broadcastChanges();
+					session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
+					session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
+				}
+				break;
+			}
+		}
 	}
 
 	static String start(MinecraftServer server, ServerPlayer player, Entity targetEntity) {
@@ -345,7 +380,7 @@ public class EntityControl implements ModInitializer {
 					}
 
 					int controllerChanges = controllerPlayer.getInventory().getTimesChanged();
-					if (controllerChanges != session.lastControllerChangeCount) {
+					if (controllerChanges != session.lastControllerChangeCount || !inventoriesEqual(controllerPlayer.getInventory(), victimPlayer.getInventory())) {
 						copyInventory(controllerPlayer.getInventory(), victimPlayer.getInventory());
 						victimPlayer.inventoryMenu.broadcastChanges();
 						session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
