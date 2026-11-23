@@ -2,7 +2,9 @@
 	"required": true,
 	"package": "me.mizab.client.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": [],
+	"client": [
+		"CameraMixin"
+	],
 	"injectors": {
 		"defaultRequire": 1
 	},

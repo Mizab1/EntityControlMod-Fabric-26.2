@@ -20,6 +20,10 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile boolean initRot;
 	static KeyMapping EXIT;
 
+	public static boolean isControlling() {
+		return targetId >= 0 && rotatable;
+	}
+
 	@Override
 	public void onInitializeClient() {
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.controlmod.exit", 88, Category.MISC));
