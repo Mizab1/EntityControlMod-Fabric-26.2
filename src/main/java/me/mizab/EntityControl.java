@@ -68,7 +68,7 @@ public class EntityControl implements ModInitializer {
 		inv.setSelectedSlot(selectedSlot);
 	}
 
-	static Identifier id(String path) {
+	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(ID, path);
 	}
 
@@ -77,6 +77,7 @@ public class EntityControl implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(InputPayload.TYPE, InputPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PossessedPayload.TYPE, PossessedPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
@@ -242,6 +243,7 @@ public class EntityControl implements ModInitializer {
 			ServerPlayNetworking.send(player, new HungerPayload(food.getFoodLevel(), food.getSaturationLevel()));
 			session.lastVictimFoodLevel = food.getFoodLevel();
 			session.lastVictimSaturation = food.getSaturationLevel();
+			ServerPlayNetworking.send(targetPlayer, new PossessedPayload(true));
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -296,6 +298,7 @@ public class EntityControl implements ModInitializer {
 
 			if (targetEntity instanceof ServerPlayer victimPlayer) {
 				victimPlayer.removeEffect(MobEffects.SLOWNESS);
+				ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 

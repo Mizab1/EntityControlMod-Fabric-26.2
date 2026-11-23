@@ -1,23 +1,33 @@
 package me.mizab.client;
 
+import me.mizab.EntityControl;
 import me.mizab.HungerPayload;
 import me.mizab.InputPayload;
+import me.mizab.PossessedPayload;
 import me.mizab.StatePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 public class EntityControlClient implements ClientModInitializer {
+	public static volatile boolean isVictimPossessed = false;
+	private static final Identifier VIGNETTE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/vignette.png");
 	public static volatile int victimFoodLevel = 20;
 	public static volatile float victimSaturation = 5.0f;
 	static volatile int targetId = -1;
@@ -50,6 +60,33 @@ public class EntityControlClient implements ClientModInitializer {
 				player.getFoodData().setSaturation(payload.saturation());
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedPayload.TYPE, (payload, context) -> {
+			isVictimPossessed = payload.possessed();
+		});
+
+		HudElementRegistry.attachElementBefore(
+				VanillaHudElements.MISC_OVERLAYS,
+				EntityControl.id("possessed_vignette"),
+				(extractor, deltaTracker) -> {
+					if (!isVictimPossessed) {
+						return;
+					}
+
+					// Red vignette
+					float time = (float) (Util.getMillis() % 2000L) / 2000.0F;
+					float pulse = ((Mth.sin(time * (float) Math.PI * 2.0F) + 1.0F) / 2.0F) * 0.35F;
+					int color = ARGB.colorFromFloat(1.0F, pulse, 1.0F, 1.0F);
+
+					extractor.blit(
+							RenderPipelines.VIGNETTE,
+							VIGNETTE_TEXTURE,
+							0, 0, 0.0F, 0.0F,
+							extractor.guiWidth(), extractor.guiHeight(),
+							extractor.guiWidth(), extractor.guiHeight(),
+							color
+					);
+				}
+		);
 		ClientTickEvents.START_CLIENT_TICK.register(EntityControlClient::startTick);
 		ClientTickEvents.END_CLIENT_TICK.register(EntityControlClient::endTick);
 	}
@@ -57,6 +94,7 @@ public class EntityControlClient implements ClientModInitializer {
 	static void startTick(Minecraft client) {
 		if (client.player == null || client.level == null) {
 			targetId = -1;
+			isVictimPossessed = false;
 		} else if (targetId >= 0) {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
