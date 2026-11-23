@@ -294,15 +294,11 @@ public class EntityControl implements ModInitializer {
 
 				if (server.getTickCount() % 10 == 0) {
 					controllerPlayer.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
-					if (targetEntity instanceof ServerPlayer victimPlayer) {
-						victimPlayer.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 30, 0, false, false, false));
-					}
 				}
 
 				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
-//					pushVictim(victimPlayer, session);
-					Drive.drive(targetLevel, victimPlayer, session);
+					pushVictim(victimPlayer, session);
 				} else {
 					Drive.drive(targetLevel, targetEntity, session);
 				}
@@ -317,12 +313,12 @@ public class EntityControl implements ModInitializer {
 
 				if (session.attack() && session.attackCd <= 0) {
 					Drive.attack(targetLevel, targetEntity, controllerPlayer);
-					session.attackCd = 12;
+					session.attackCd = 8;
 				}
 
 				if (session.use() && session.useCd <= 0) {
 					Drive.use(targetLevel, targetEntity, controllerPlayer, session);
-					session.useCd = 15;
+					session.useCd = 8;
 				}
 			} else {
 				end(server, session.controller, controllerPlayer, "The target is no longer available: control ended.");
@@ -331,8 +327,13 @@ public class EntityControl implements ModInitializer {
 	}
 
 	static void pushVictim(ServerPlayer victimPlayer, Session session) {
+		victimPlayer.setYRot(session.yaw);
+		victimPlayer.setXRot(session.pitch);
+		victimPlayer.setYHeadRot(session.yaw);
+		victimPlayer.setYBodyRot(session.yaw);
+
 		if (session.fwd != 0.0F || session.strafe != 0.0F || session.jump()) {
-			double yaw = Math.toRadians(victimPlayer.getYRot());
+			double yaw = Math.toRadians(session.yaw);
 			double sin = Math.sin(yaw);
 			double cos = Math.cos(yaw);
 			double motionX = -sin * session.fwd + cos * session.strafe;
@@ -343,9 +344,16 @@ public class EntityControl implements ModInitializer {
 				motionZ /= length;
 			}
 
+			double impulse = 0.08;
+			if (session.sprint()) {
+				impulse *= 1.4;
+			} else if (session.sneak()) {
+				impulse *= 0.35;
+			}
+
 			Vec3 deltaMovement = victimPlayer.getDeltaMovement();
 			double newDeltaY = session.jump() && victimPlayer.onGround() ? 0.42 : deltaMovement.y;
-			victimPlayer.setDeltaMovement(deltaMovement.x + motionX * 0.06, newDeltaY, deltaMovement.z + motionZ * 0.06);
+			victimPlayer.setDeltaMovement(deltaMovement.x + motionX * impulse, newDeltaY, deltaMovement.z + motionZ * impulse);
 			victimPlayer.connection.send(new ClientboundSetEntityMotionPacket(victimPlayer));
 		}
 	}
