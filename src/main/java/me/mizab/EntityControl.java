@@ -35,6 +35,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
@@ -75,6 +76,7 @@ public class EntityControl implements ModInitializer {
 	public void onInitialize() {
 		PayloadTypeRegistry.serverboundPlay().register(InputPayload.TYPE, InputPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
@@ -236,6 +238,10 @@ public class EntityControl implements ModInitializer {
 			player.inventoryMenu.broadcastChanges();
 			session.lastControllerChangeCount = player.getInventory().getTimesChanged();
 			session.lastVictimChangeCount = targetPlayer.getInventory().getTimesChanged();
+			FoodData food = targetPlayer.getFoodData();
+			ServerPlayNetworking.send(player, new HungerPayload(food.getFoodLevel(), food.getSaturationLevel()));
+			session.lastVictimFoodLevel = food.getFoodLevel();
+			session.lastVictimSaturation = food.getSaturationLevel();
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -375,6 +381,15 @@ public class EntityControl implements ModInitializer {
 				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
 					pushVictim(victimPlayer, session);
+					FoodData food = victimPlayer.getFoodData();
+					int foodLevel = food.getFoodLevel();
+					float saturation = food.getSaturationLevel();
+					if (foodLevel != session.lastVictimFoodLevel || Math.abs(saturation - session.lastVictimSaturation) > 0.05f) {
+						ServerPlayNetworking.send(controllerPlayer, new HungerPayload(foodLevel, saturation));
+						session.lastVictimFoodLevel = foodLevel;
+						session.lastVictimSaturation = saturation;
+					}
+
 					if (victimPlayer.getInventory().getSelectedSlot() != controllerPlayer.getInventory().getSelectedSlot()) {
 						victimPlayer.getInventory().setSelectedSlot(controllerPlayer.getInventory().getSelectedSlot());
 					}

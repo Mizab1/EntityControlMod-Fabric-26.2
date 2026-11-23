@@ -3,7 +3,9 @@ package me.mizab.client.mixin;
 import me.mizab.client.EntityControlClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,5 +30,28 @@ public abstract class HudMixin {
             }
         }
         return this.getCameraPlayer();
+    }
+
+    @Redirect(
+            method = "extractFood",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getFoodData()Lnet/minecraft/world/food/FoodData;")
+    )
+    private FoodData entityControl$redirectFoodData(Player player) {
+        if (EntityControlClient.isControlling()) {
+            player.getFoodData().setFoodLevel(EntityControlClient.victimFoodLevel);
+            player.getFoodData().setSaturation(EntityControlClient.victimSaturation);
+        }
+        return player.getFoodData();
+    }
+
+    @Redirect(
+            method = "extractHotbarAndDecorations",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;canHurtPlayer()Z")
+    )
+    private boolean entityControl$showHealthInControl(MultiPlayerGameMode gameMode) {
+        if (EntityControlClient.isControlling()) {
+            return true;
+        }
+        return gameMode.canHurtPlayer();
     }
 }

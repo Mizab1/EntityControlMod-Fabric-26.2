@@ -1,5 +1,6 @@
 package me.mizab.client;
 
+import me.mizab.HungerPayload;
 import me.mizab.InputPayload;
 import me.mizab.StatePayload;
 import net.fabricmc.api.ClientModInitializer;
@@ -17,6 +18,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 public class EntityControlClient implements ClientModInitializer {
+	public static volatile int victimFoodLevel = 20;
+	public static volatile float victimSaturation = 5.0f;
 	static volatile int targetId = -1;
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
@@ -33,6 +36,19 @@ public class EntityControlClient implements ClientModInitializer {
 			targetId = payload.targetId();
 			rotatable = payload.rotatable();
 			initRot = targetId >= 0;
+			if (targetId < 0) {
+				victimFoodLevel = 20;
+				victimSaturation = 5.0f;
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(HungerPayload.TYPE, (payload, context) -> {
+			victimFoodLevel = payload.foodLevel();
+			victimSaturation = payload.saturation();
+			Minecraft client = Minecraft.getInstance();
+			if (client.level != null && client.getCameraEntity() instanceof Player player) {
+				player.getFoodData().setFoodLevel(payload.foodLevel());
+				player.getFoodData().setSaturation(payload.saturation());
+			}
 		});
 		ClientTickEvents.START_CLIENT_TICK.register(EntityControlClient::startTick);
 		ClientTickEvents.END_CLIENT_TICK.register(EntityControlClient::endTick);
