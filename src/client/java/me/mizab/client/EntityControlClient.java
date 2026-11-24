@@ -1,18 +1,17 @@
 package me.mizab.client;
 
 import me.mizab.EntityControl;
-import me.mizab.HungerPayload;
-import me.mizab.InputPayload;
-import me.mizab.PossessedLookPayload;
-import me.mizab.PossessedPayload;
-import me.mizab.StatePayload;
+import me.mizab.network.payload.HungerPayload;
+import me.mizab.network.payload.InputPayload;
+import me.mizab.network.payload.PossessedLookPayload;
+import me.mizab.network.payload.PossessedPayload;
+import me.mizab.network.payload.StatePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
