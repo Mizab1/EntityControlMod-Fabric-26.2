@@ -1,4 +1,4 @@
-package me.mizab;
+package me.mizab.inventory;
 
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -6,7 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
-final class EquipContainer implements Container {
+public final class EquipContainer implements Container {
     static final EquipmentSlot[] PLAYER = new EquipmentSlot[]{
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND
     };
@@ -17,7 +17,7 @@ final class EquipContainer implements Container {
     final LivingEntity entity;
     final EquipmentSlot[] slots;
 
-    EquipContainer(LivingEntity entity, boolean isPlayer) {
+    public EquipContainer(LivingEntity entity, boolean isPlayer) {
         this.entity = entity;
         this.slots = isPlayer ? PLAYER : MOB;
     }

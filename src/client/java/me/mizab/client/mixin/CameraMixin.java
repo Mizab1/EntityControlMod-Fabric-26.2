@@ -1,6 +1,7 @@
 package me.mizab.client.mixin;
 
 import me.mizab.client.EntityControlClient;
+import me.mizab.client.camera.SmoothCameraHandler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -14,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CameraMixin {
     @Inject(method = "alignWithEntity", at = @At("HEAD"))
     private void entityControl$onAlignWithEntity(float partialTick, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed && EntityControlClient.hasVictimLook) {
-            EntityControlClient.updateSmoothLook();
+        if (SmoothCameraHandler.isVictimPossessed && SmoothCameraHandler.hasVictimLook) {
+            SmoothCameraHandler.updateSmoothLook();
         }
     }
 

@@ -1,7 +1,7 @@
 package me.mizab.mixin;
 
 import me.mizab.EntityControl;
-import me.mizab.Session;
+import me.mizab.session.Session;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;

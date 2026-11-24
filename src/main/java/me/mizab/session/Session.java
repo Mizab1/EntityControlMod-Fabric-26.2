@@ -1,4 +1,4 @@
-package me.mizab;
+package me.mizab.session;
 
 import java.util.List;
 import java.util.UUID;
@@ -48,23 +48,23 @@ public final class Session {
         this.tag = "controlmod_body_" + controller;
     }
 
-    boolean jump() {
+    public boolean jump() {
         return (this.flags & 1) != 0;
     }
 
-    boolean sneak() {
+    public boolean sneak() {
         return (this.flags & 2) != 0;
     }
 
-    boolean sprint() {
+    public boolean sprint() {
         return (this.flags & 4) != 0;
     }
 
-    boolean attack() {
+    public boolean attack() {
         return (this.flags & 8) != 0;
     }
 
-    boolean use() {
+    public boolean use() {
         return (this.flags & 16) != 0;
     }
 }
