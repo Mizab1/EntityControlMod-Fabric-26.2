@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
@@ -31,6 +32,9 @@ public class EntityControlClient implements ClientModInitializer {
 	public static volatile float victimTargetYaw;
 	public static volatile float victimTargetPitch;
 	public static volatile boolean hasVictimLook = false;
+	public static float currentSmoothedYaw;
+	public static float currentSmoothedPitch;
+	private static long lastSmoothTime = 0L;
 	private static final Identifier VIGNETTE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/vignette.png");
 	public static volatile int victimFoodLevel = 20;
 	public static volatile float victimSaturation = 5.0f;
@@ -75,28 +79,29 @@ public class EntityControlClient implements ClientModInitializer {
 			isVictimPossessed = payload.possessed();
 			if (!payload.possessed()) {
 				hasVictimLook = false;
+				lastSmoothTime = 0L;
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
-			Minecraft client = Minecraft.getInstance();
-			if (client.player != null) {
-				float delta = Mth.wrapDegrees(payload.yaw() - client.player.getYRot());
-				victimTargetYaw = client.player.getYRot() + delta;
-				victimTargetPitch = payload.pitch();
+			victimTargetYaw = payload.yaw();
+			victimTargetPitch = payload.pitch();
+			if (!hasVictimLook) {
+				currentSmoothedYaw = payload.yaw();
+				currentSmoothedPitch = payload.pitch();
+				lastSmoothTime = Util.getMillis();
 				hasVictimLook = true;
 
-				client.player.setYRot(victimTargetYaw);
-				client.player.setXRot(victimTargetPitch);
-				client.player.yRotO = victimTargetYaw;
-				client.player.xRotO = victimTargetPitch;
-				client.player.setYHeadRot(victimTargetYaw);
-				client.player.yHeadRotO = victimTargetYaw;
-				client.player.setYBodyRot(victimTargetYaw);
-				client.player.yBodyRotO = victimTargetYaw;
-			} else {
-				victimTargetYaw = payload.yaw();
-				victimTargetPitch = payload.pitch();
-				hasVictimLook = true;
+				Minecraft client = Minecraft.getInstance();
+				if (client.player != null) {
+					client.player.setYRot(currentSmoothedYaw);
+					client.player.setXRot(currentSmoothedPitch);
+					client.player.yRotO = currentSmoothedYaw;
+					client.player.xRotO = currentSmoothedPitch;
+					client.player.setYHeadRot(currentSmoothedYaw);
+					client.player.yHeadRotO = currentSmoothedYaw;
+					client.player.setYBodyRot(currentSmoothedYaw);
+					client.player.yBodyRotO = currentSmoothedYaw;
+				}
 			}
 		});
 
@@ -127,20 +132,60 @@ public class EntityControlClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(EntityControlClient::endTick);
 	}
 
+	public static void updateSmoothLook() {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null) {
+			return;
+		}
+
+		long now = Util.getMillis();
+		if (lastSmoothTime == 0L) {
+			lastSmoothTime = now;
+			currentSmoothedYaw = client.player.getYRot();
+			currentSmoothedPitch = client.player.getXRot();
+		}
+
+		float dt = (float) (now - lastSmoothTime) / 1000.0F;
+		lastSmoothTime = now;
+		if (dt > 0.1F) {
+			dt = 0.1F;
+		}
+
+		float deltaYaw = Mth.wrapDegrees(victimTargetYaw - currentSmoothedYaw);
+		float deltaPitch = victimTargetPitch - currentSmoothedPitch;
+
+		if (Math.abs(deltaYaw) < 0.001F && Math.abs(deltaPitch) < 0.001F) {
+			currentSmoothedYaw = victimTargetYaw;
+			currentSmoothedPitch = victimTargetPitch;
+		} else if (dt > 0.0F) {
+			// Speed 28.0 gives instantaneous response with silky smooth interpolation across any frame rate (60/144/240Hz)
+			float factor = 1.0F - (float) Math.exp(-28.0F * dt);
+			currentSmoothedYaw += deltaYaw * factor;
+			currentSmoothedPitch += deltaPitch * factor;
+		}
+
+		client.player.setYRot(currentSmoothedYaw);
+		client.player.setXRot(currentSmoothedPitch);
+		client.player.yRotO = currentSmoothedYaw;
+		client.player.xRotO = currentSmoothedPitch;
+		client.player.setYHeadRot(currentSmoothedYaw);
+		client.player.yHeadRotO = currentSmoothedYaw;
+		client.player.setYBodyRot(currentSmoothedYaw);
+		client.player.yBodyRotO = currentSmoothedYaw;
+	}
+
 	static void startTick(Minecraft client) {
 		if (client.player == null || client.level == null) {
 			targetId = -1;
 			isVictimPossessed = false;
 			hasVictimLook = false;
+			lastSmoothTime = 0L;
 		} else if (isVictimPossessed && hasVictimLook) {
-			client.player.setYRot(victimTargetYaw);
-			client.player.setXRot(victimTargetPitch);
-			client.player.yRotO = victimTargetYaw;
-			client.player.xRotO = victimTargetPitch;
-			client.player.setYHeadRot(victimTargetYaw);
-			client.player.yHeadRotO = victimTargetYaw;
-			client.player.setYBodyRot(victimTargetYaw);
-			client.player.yBodyRotO = victimTargetYaw;
+			updateSmoothLook();
+
+			if (client.options.getCameraType() != CameraType.FIRST_PERSON) {
+				client.options.setCameraType(CameraType.FIRST_PERSON);
+			}
 		} else if (targetId >= 0) {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
@@ -229,12 +274,12 @@ public class EntityControlClient implements ClientModInitializer {
 
 	static void endTick(Minecraft client) {
 		if (isVictimPossessed && hasVictimLook && client.player != null) {
-			client.player.yRotO = client.player.getYRot();
-			client.player.xRotO = client.player.getXRot();
-			client.player.setYRot(victimTargetYaw);
-			client.player.setXRot(victimTargetPitch);
-			client.player.setYHeadRot(victimTargetYaw);
-			client.player.setYBodyRot(victimTargetYaw);
+			client.player.yRotO = currentSmoothedYaw;
+			client.player.xRotO = currentSmoothedPitch;
+			client.player.setYRot(currentSmoothedYaw);
+			client.player.setXRot(currentSmoothedPitch);
+			client.player.setYHeadRot(currentSmoothedYaw);
+			client.player.setYBodyRot(currentSmoothedYaw);
 		} else if (targetId >= 0 && rotatable && client.player != null) {
 			client.player.yBobO = client.player.yBob;
 			client.player.xBobO = client.player.xBob;
