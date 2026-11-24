@@ -1,6 +1,7 @@
 package me.mizab;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,8 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -31,6 +34,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -158,6 +162,23 @@ public class EntityControl implements ModInitializer {
 		return SESSIONS.containsKey(playerUuid);
 	}
 
+	public static void sendEmptyEquipment(ServerPlayer player) {
+		List<Pair<EquipmentSlot, ItemStack>> emptySlots = new ArrayList<>();
+		for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+			emptySlots.add(Pair.of(slot, ItemStack.EMPTY));
+		}
+		((ServerLevel) player.level()).getChunkSource().sendToTrackingPlayers(player, new ClientboundSetEquipmentPacket(player.getId(), emptySlots));
+	}
+
+	public static void sendRealEquipment(ServerPlayer player) {
+		List<Pair<EquipmentSlot, ItemStack>> realSlots = new ArrayList<>();
+		for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+			realSlots.add(Pair.of(slot, player.getItemBySlot(slot).copy()));
+		}
+		((ServerLevel) player.level()).getChunkSource().sendToTrackingPlayers(player, new ClientboundSetEquipmentPacket(player.getId(), realSlots));
+	}
+
+
 	public static boolean isTarget(UUID entityUuid) {
 		for (Session session : SESSIONS.values()) {
 			if (session.target.equals(entityUuid)) {
@@ -232,6 +253,7 @@ public class EntityControl implements ModInitializer {
 		player.closeContainer();
 		player.setInvulnerable(true);
 		player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
+		sendEmptyEquipment(player);
 		player.setCamera(livingTarget);
 		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), true));
 
@@ -250,6 +272,10 @@ public class EntityControl implements ModInitializer {
 			ServerPlayNetworking.send(targetPlayer, new PossessedLookPayload(session.yaw, session.pitch));
 			session.lastSentVictimYaw = session.yaw;
 			session.lastSentVictimPitch = session.pitch;
+			int controllerSlot = player.getInventory().getSelectedSlot();
+			targetPlayer.getInventory().setSelectedSlot(controllerSlot);
+			targetPlayer.connection.send(new ClientboundSetHeldSlotPacket(controllerSlot));
+			session.lastVictimSelectedSlot = controllerSlot;
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -262,15 +288,11 @@ public class EntityControl implements ModInitializer {
 			int[] uuidIntArray = UUIDUtil.uuidToIntArray(player.getUUID());
 			String command = String.format(
 					Locale.ROOT,
-					"summon minecraft:mannequin %.3f %.3f %.3f {profile:{name:\"%s\",id:[I;%d,%d,%d,%d]},immovable:1b,Invulnerable:1b,hide_description:1b,Tags:[\"%s\"],Rotation:[%.1ff,0.0f]}",
+					"summon minecraft:mannequin %.3f %.3f %.3f {profile:{name:\"%s\"},immovable:1b,Invulnerable:1b,hide_description:1b,Tags:[\"%s\"],Rotation:[%.1ff,0.0f]}",
 					session.bodyX,
 					session.bodyY,
 					session.bodyZ,
 					player.getName().getString(),
-					uuidIntArray[0],
-					uuidIntArray[1],
-					uuidIntArray[2],
-					uuidIntArray[3],
 					session.tag,
 					session.bodyYaw
 			);
@@ -324,6 +346,7 @@ public class EntityControl implements ModInitializer {
 			if (player != null) {
 				player.closeContainer();
 				player.removeEffect(MobEffects.INVISIBILITY);
+				sendRealEquipment(player);
 				player.setInvulnerable(session.wasInvulnerable);
 				ServerLevel bodyLevel = server.getLevel(session.bodyDim);
 				if (bodyLevel != null) {
@@ -414,8 +437,11 @@ public class EntityControl implements ModInitializer {
 						session.lastVictimSaturation = saturation;
 					}
 
-					if (victimPlayer.getInventory().getSelectedSlot() != controllerPlayer.getInventory().getSelectedSlot()) {
-						victimPlayer.getInventory().setSelectedSlot(controllerPlayer.getInventory().getSelectedSlot());
+					int controllerSlot = controllerPlayer.getInventory().getSelectedSlot();
+					if (session.lastVictimSelectedSlot != controllerSlot || victimPlayer.getInventory().getSelectedSlot() != controllerSlot) {
+						victimPlayer.getInventory().setSelectedSlot(controllerSlot);
+						victimPlayer.connection.send(new ClientboundSetHeldSlotPacket(controllerSlot));
+						session.lastVictimSelectedSlot = controllerSlot;
 					}
 
 					int controllerChanges = controllerPlayer.getInventory().getTimesChanged();

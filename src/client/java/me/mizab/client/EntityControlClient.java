@@ -53,6 +53,13 @@ public class EntityControlClient implements ClientModInitializer {
 			if (targetId < 0) {
 				victimFoodLevel = 20;
 				victimSaturation = 5.0f;
+				Minecraft client = Minecraft.getInstance();
+				if (client.player != null) {
+					client.player.xBob = client.player.getXRot();
+					client.player.xBobO = client.player.getXRot();
+					client.player.yBob = client.player.getYRot();
+					client.player.yBobO = client.player.getYRot();
+				}
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(HungerPayload.TYPE, (payload, context) -> {
@@ -138,8 +145,16 @@ public class EntityControlClient implements ClientModInitializer {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
 			if (initRot && cameraEntity != null && cameraEntity != client.player) {
-				client.player.setYRot(cameraEntity.getYRot());
-				client.player.setXRot(cameraEntity.getXRot());
+				float yaw = cameraEntity.getYRot();
+				float pitch = cameraEntity.getXRot();
+				client.player.setYRot(yaw);
+				client.player.setXRot(pitch);
+				client.player.yRotO = yaw;
+				client.player.xRotO = pitch;
+				client.player.xBob = pitch;
+				client.player.xBobO = pitch;
+				client.player.yBob = yaw;
+				client.player.yBobO = yaw;
 				initRot = false;
 			}
 
@@ -221,6 +236,11 @@ public class EntityControlClient implements ClientModInitializer {
 			client.player.setYHeadRot(victimTargetYaw);
 			client.player.setYBodyRot(victimTargetYaw);
 		} else if (targetId >= 0 && rotatable && client.player != null) {
+			client.player.yBobO = client.player.yBob;
+			client.player.xBobO = client.player.xBob;
+			client.player.xBob += (client.player.getXRot() - client.player.xBob) * 0.5F;
+			client.player.yBob += (client.player.getYRot() - client.player.yBob) * 0.5F;
+
 			Entity cameraEntity = client.getCameraEntity();
 			if (cameraEntity != null && cameraEntity != client.player) {
 				float yaw = client.player.getYRot();

@@ -5,6 +5,8 @@
 	"mixins": [
 		"ExperienceOrbMixin",
 		"ItemEntityMixin",
+		"LivingEntityMixin",
+		"ServerEntityMixin",
 		"ServerPlayerMixin"
 	],
 	"injectors": {
