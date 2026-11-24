@@ -201,9 +201,8 @@ final class Drive {
         return best;
     }
 
-    static void attack(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller) {
+    static void attack(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller, Session session) {
         if (controlledEntity instanceof ServerPlayer player) {
-            EntityControl.copyInventory(controller.getInventory(), player.getInventory());
             LivingEntity victim = pick(level, controlledEntity, controller, 3.0);
             player.swing(InteractionHand.MAIN_HAND);
             if (victim != null) {
@@ -211,6 +210,8 @@ final class Drive {
             }
             EntityControl.copyInventory(player.getInventory(), controller.getInventory());
             controller.inventoryMenu.broadcastChanges();
+            session.lastVictimChangeCount = player.getInventory().getTimesChanged();
+            session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
         } else if (controlledEntity instanceof Mob mob && mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
             mob.swing(InteractionHand.MAIN_HAND);
             LivingEntity victim = pick(level, controlledEntity, controller, 3.5);
@@ -225,10 +226,11 @@ final class Drive {
         Vec3 eye = controlledEntity.getEyePosition();
         Vec3 look = controlledEntity.getLookAngle();
         if (controlledEntity instanceof ServerPlayer player) {
-            EntityControl.copyInventory(controller.getInventory(), player.getInventory());
             player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
             EntityControl.copyInventory(player.getInventory(), controller.getInventory());
             controller.inventoryMenu.broadcastChanges();
+            session.lastVictimChangeCount = player.getInventory().getTimesChanged();
+            session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
         } else if (controlledEntity instanceof Creeper creeper) {
             creeper.ignite();
         } else if (SKELETONS.contains(entityType)) {

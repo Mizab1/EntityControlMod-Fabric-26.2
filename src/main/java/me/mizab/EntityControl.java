@@ -56,7 +56,6 @@ public class EntityControl implements ModInitializer {
 		for (int i = 0; i < from.getContainerSize() && i < to.getContainerSize(); i++) {
 			to.setItem(i, from.getItem(i).copy());
 		}
-		to.setSelectedSlot(from.getSelectedSlot());
 	}
 
 	public static List<ItemStack> saveInventory(Inventory inv) {
@@ -272,10 +271,9 @@ public class EntityControl implements ModInitializer {
 			ServerPlayNetworking.send(targetPlayer, new PossessedLookPayload(session.yaw, session.pitch));
 			session.lastSentVictimYaw = session.yaw;
 			session.lastSentVictimPitch = session.pitch;
-			int controllerSlot = player.getInventory().getSelectedSlot();
-			targetPlayer.getInventory().setSelectedSlot(controllerSlot);
-			targetPlayer.connection.send(new ClientboundSetHeldSlotPacket(controllerSlot));
-			session.lastVictimSelectedSlot = controllerSlot;
+			targetPlayer.getInventory().setSelectedSlot(session.savedControllerSelectedSlot);
+			targetPlayer.connection.send(new ClientboundSetHeldSlotPacket(session.savedControllerSelectedSlot));
+			session.lastVictimSelectedSlot = session.savedControllerSelectedSlot;
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -444,20 +442,23 @@ public class EntityControl implements ModInitializer {
 						session.lastVictimSelectedSlot = controllerSlot;
 					}
 
+					int victimChanges = victimPlayer.getInventory().getTimesChanged();
 					int controllerChanges = controllerPlayer.getInventory().getTimesChanged();
-					if (controllerChanges != session.lastControllerChangeCount || !inventoriesEqual(controllerPlayer.getInventory(), victimPlayer.getInventory())) {
+					if (victimChanges != session.lastVictimChangeCount) {
+						copyInventory(victimPlayer.getInventory(), controllerPlayer.getInventory());
+						controllerPlayer.inventoryMenu.broadcastChanges();
+						session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
+						session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
+					} else if (controllerChanges != session.lastControllerChangeCount) {
 						copyInventory(controllerPlayer.getInventory(), victimPlayer.getInventory());
 						victimPlayer.inventoryMenu.broadcastChanges();
 						session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
 						session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
-					} else {
-						int victimChanges = victimPlayer.getInventory().getTimesChanged();
-						if (victimChanges != session.lastVictimChangeCount) {
-							copyInventory(victimPlayer.getInventory(), controllerPlayer.getInventory());
-							controllerPlayer.inventoryMenu.broadcastChanges();
-							session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
-							session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
-						}
+					} else if (!inventoriesEqual(controllerPlayer.getInventory(), victimPlayer.getInventory())) {
+						copyInventory(victimPlayer.getInventory(), controllerPlayer.getInventory());
+						controllerPlayer.inventoryMenu.broadcastChanges();
+						session.lastVictimChangeCount = victimPlayer.getInventory().getTimesChanged();
+						session.lastControllerChangeCount = controllerPlayer.getInventory().getTimesChanged();
 					}
 				} else {
 					Drive.drive(targetLevel, targetEntity, session);
@@ -472,7 +473,7 @@ public class EntityControl implements ModInitializer {
 				}
 
 				if (session.attack() && session.attackCd <= 0) {
-					Drive.attack(targetLevel, targetEntity, controllerPlayer);
+					Drive.attack(targetLevel, targetEntity, controllerPlayer, session);
 					session.attackCd = 8;
 				}
 
