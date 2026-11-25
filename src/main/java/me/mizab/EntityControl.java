@@ -268,6 +268,9 @@ public class EntityControl implements ModInitializer {
 		session.yaw = livingTarget.getYRot();
 		session.pitch = livingTarget.getXRot();
 		session.wasInvulnerable = player.isInvulnerable();
+		for (MobEffectInstance effect : player.getActiveEffects()) {
+			session.appliedEffects.add(new MobEffectInstance(effect));
+		}
 
 		if (livingTarget instanceof Mob mobTarget) {
 			session.wasNoAi = mobTarget.isNoAi();
@@ -279,6 +282,7 @@ public class EntityControl implements ModInitializer {
 		spawnBody(server, bodyLevel, player, session);
 		player.closeContainer();
 		player.setInvulnerable(true);
+		player.removeAllEffects();
 		player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
 		sendEmptyEquipment(player);
 		player.setCamera(livingTarget);
@@ -360,7 +364,6 @@ public class EntityControl implements ModInitializer {
 
 			if (targetEntity instanceof ServerPlayer victimPlayer) {
 				Drive.abortBreaking((ServerLevel) victimPlayer.level(), victimPlayer, session);
-				victimPlayer.removeEffect(MobEffects.SLOWNESS);
 				ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
 				ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
@@ -381,9 +384,13 @@ public class EntityControl implements ModInitializer {
 			removeBody(server, session);
 			if (player != null) {
 				player.closeContainer();
-				player.removeEffect(MobEffects.INVISIBILITY);
+				player.removeAllEffects();
 				sendRealEquipment(player);
 				player.setInvulnerable(session.wasInvulnerable);
+				player.clearFire();
+				for(MobEffectInstance effect : session.appliedEffects) {
+					player.addEffect(new MobEffectInstance(effect));
+				}
 				ServerLevel bodyLevel = server.getLevel(session.bodyDim);
 				if (bodyLevel != null) {
 					player.teleportTo(bodyLevel, session.bodyX, session.bodyY, session.bodyZ, Set.of(), session.bodyYaw, session.bodyPitch, true);
