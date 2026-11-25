@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import me.mizab.network.payload.*;
 import net.fabricmc.api.ModInitializer;
@@ -41,6 +42,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -50,6 +52,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
+	public static volatile Predicate<UUID> clientControllingCheck = uuid -> false;
 	static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
 	public static void copyInventory(Inventory from, Inventory to) {
@@ -84,10 +87,14 @@ public class EntityControl implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedPayload.TYPE, PossessedPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedLookPayload.TYPE, PossessedLookPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ControllingPlayersPayload.TYPE, ControllingPlayersPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
+		ServerPlayConnectionEvents.JOIN.register(
+				(handler, sender, server) -> sender.sendPacket(new ControllingPlayersPayload(List.copyOf(SESSIONS.keySet())))
+		);
 		ServerPlayConnectionEvents.DISCONNECT.register(
 				(handler, server) -> end(server, handler.getPlayer().getUUID(), handler.getPlayer(), null)
 		);
@@ -159,6 +166,25 @@ public class EntityControl implements ModInitializer {
 
 	public static boolean isControlling(UUID playerUuid) {
 		return SESSIONS.containsKey(playerUuid);
+	}
+
+	public static boolean isControlling(Object entity) {
+		if (!(entity instanceof Player player)) {
+			return false;
+		}
+		if (player.level().isClientSide()) {
+			return clientControllingCheck.test(player.getUUID());
+		}
+		return SESSIONS.containsKey(player.getUUID());
+	}
+
+	static void broadcastControllers(MinecraftServer server) {
+		ControllingPlayersPayload payload = new ControllingPlayersPayload(List.copyOf(SESSIONS.keySet()));
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (ServerPlayNetworking.canSend(player, ControllingPlayersPayload.TYPE)) {
+				ServerPlayNetworking.send(player, payload);
+			}
+		}
 	}
 
 	public static void sendEmptyEquipment(ServerPlayer player) {
@@ -248,6 +274,7 @@ public class EntityControl implements ModInitializer {
 		}
 
 		SESSIONS.put(player.getUUID(), session);
+		broadcastControllers(server);
 		spawnBody(server, bodyLevel, player, session);
 		player.closeContainer();
 		player.setInvulnerable(true);
@@ -316,6 +343,7 @@ public class EntityControl implements ModInitializer {
 	static void end(MinecraftServer server, UUID controllerUuid, ServerPlayer knownPlayer, String message) {
 		Session session = SESSIONS.remove(controllerUuid);
 		if (session != null) {
+			broadcastControllers(server);
 			ServerPlayer player = knownPlayer != null ? knownPlayer : player(server, controllerUuid);
 			Entity targetEntity = find(server, session.target);
 			if (targetEntity instanceof Mob mobTarget) {

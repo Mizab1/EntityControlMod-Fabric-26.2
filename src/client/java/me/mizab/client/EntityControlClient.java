@@ -1,6 +1,9 @@
 package me.mizab.client;
 
+import java.util.Set;
+import java.util.UUID;
 import me.mizab.EntityControl;
+import me.mizab.network.payload.ControllingPlayersPayload;
 import me.mizab.network.payload.HungerPayload;
 import me.mizab.network.payload.InputPayload;
 import me.mizab.network.payload.PossessedLookPayload;
@@ -38,6 +41,7 @@ public class EntityControlClient implements ClientModInitializer {
 	private static final Identifier VIGNETTE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/vignette.png");
 	public static volatile int victimFoodLevel = 20;
 	public static volatile float victimSaturation = 5.0f;
+	private static volatile Set<UUID> controllingPlayers = Set.of();
 	static volatile int targetId = -1;
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
@@ -49,6 +53,7 @@ public class EntityControlClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		EntityControl.clientControllingCheck = uuid -> controllingPlayers.contains(uuid);
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.controlmod.exit", 88, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
 			targetId = payload.targetId();
@@ -104,6 +109,9 @@ public class EntityControlClient implements ClientModInitializer {
 				}
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(ControllingPlayersPayload.TYPE, (payload, context) ->
+				controllingPlayers = Set.copyOf(payload.controllerUuids())
+		);
 
 		HudElementRegistry.attachElementBefore(
 				VanillaHudElements.MISC_OVERLAYS,
@@ -180,6 +188,7 @@ public class EntityControlClient implements ClientModInitializer {
 			isVictimPossessed = false;
 			hasVictimLook = false;
 			lastSmoothTime = 0L;
+			controllingPlayers = Set.of();
 		} else if (isVictimPossessed && hasVictimLook) {
 			updateSmoothLook();
 

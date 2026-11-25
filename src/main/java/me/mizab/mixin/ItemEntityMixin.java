@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ItemEntityMixin {
     @Inject(method = "playerTouch", at = @At("HEAD"), cancellable = true)
     private void entityControl$blockControllerPickup(Player player, CallbackInfo ci) {
-        if (EntityControl.isControlling(player.getUUID())) {
+        if (EntityControl.isControlling(player)) {
             ci.cancel();
         }
     }

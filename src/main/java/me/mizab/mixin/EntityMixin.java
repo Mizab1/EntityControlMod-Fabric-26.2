@@ -1,0 +1,40 @@
+package me.mizab.mixin;
+
+import me.mizab.EntityControl;
+import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Entity.class)
+public abstract class EntityMixin {
+    @Inject(method = "canBeHitByProjectile", at = @At("HEAD"), cancellable = true)
+    private void entityControl$ignoreProjectiles(CallbackInfoReturnable<Boolean> cir) {
+        if (EntityControl.isControlling(this)) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "isAttackable", at = @At("HEAD"), cancellable = true)
+    private void entityControl$notAttackable(CallbackInfoReturnable<Boolean> cir) {
+        if (EntityControl.isControlling(this)) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "isIgnoringBlockTriggers", at = @At("HEAD"), cancellable = true)
+    private void entityControl$ignoreBlockTriggers(CallbackInfoReturnable<Boolean> cir) {
+        if (EntityControl.isControlling(this)) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
+    private void entityControl$disablePush(Entity other, CallbackInfo ci) {
+        if (EntityControl.isControlling(this) || EntityControl.isControlling(other)) {
+            ci.cancel();
+        }
+    }
+}

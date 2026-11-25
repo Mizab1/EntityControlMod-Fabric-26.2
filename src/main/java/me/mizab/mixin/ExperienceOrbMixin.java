@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ExperienceOrbMixin {
     @Inject(method = "playerTouch", at = @At("HEAD"), cancellable = true)
     private void entityControl$blockControllerXpPickup(Player player, CallbackInfo ci) {
-        if (EntityControl.isControlling(player.getUUID())) {
+        if (EntityControl.isControlling(player)) {
             ci.cancel();
         }
     }
