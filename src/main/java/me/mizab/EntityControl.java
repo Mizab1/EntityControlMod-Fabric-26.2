@@ -54,6 +54,7 @@ import net.minecraft.world.phys.Vec3;
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
 	public static volatile Predicate<UUID> clientControllingCheck = uuid -> false;
+	public static ServerPlayer menuRedirectController = null;
 	static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
 	public static void copyInventory(Inventory from, Inventory to) {
@@ -355,6 +356,7 @@ public class EntityControl implements ModInitializer {
 			}
 
 			if (targetEntity instanceof ServerPlayer victimPlayer) {
+				Drive.abortBreaking((ServerLevel) victimPlayer.level(), victimPlayer, session);
 				victimPlayer.removeEffect(MobEffects.SLOWNESS);
 				ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
@@ -513,14 +515,16 @@ public class EntityControl implements ModInitializer {
 					session.useCd--;
 				}
 
-				if (session.attack() && session.attackCd <= 0) {
+				if (targetEntity instanceof ServerPlayer victimPlayer) {
+					Drive.tickPlayerAttack(targetLevel, victimPlayer, controllerPlayer, session);
+				} else if (session.attack() && session.attackCd <= 0) {
 					Drive.attack(targetLevel, targetEntity, controllerPlayer, session);
 					session.attackCd = 8;
 				}
 
 				if (session.use() && session.useCd <= 0) {
 					Drive.use(targetLevel, targetEntity, controllerPlayer, session);
-					session.useCd = 8;
+					session.useCd = targetEntity instanceof ServerPlayer ? 4 : 8;
 				}
 			} else {
 				end(server, session.controller, controllerPlayer, "The target is no longer available: control ended.");

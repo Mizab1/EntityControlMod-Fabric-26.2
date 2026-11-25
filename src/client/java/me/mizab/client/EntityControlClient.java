@@ -209,8 +209,6 @@ public class EntityControlClient implements ClientModInitializer {
 				}
 				while (options.keyUse.consumeClick()) {
 				}
-				options.keyAttack.setDown(false);
-				options.keyUse.setDown(false);
 				int flags = 0;
 				while (EXIT.consumeClick()) {
 					flags |= 64;
@@ -298,8 +296,6 @@ public class EntityControlClient implements ClientModInitializer {
 			while (options.keyUse.consumeClick()) {
 			}
 
-			options.keyAttack.setDown(false);
-			options.keyUse.setDown(false);
 			ClientPlayNetworking.send(new InputPayload(forwardImpulse, strafeImpulse, client.player.getYRot(), client.player.getXRot(), flags));
 		}
 	}

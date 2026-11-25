@@ -2,12 +2,16 @@ package me.mizab;
 
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -26,8 +30,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.ClipContext.Block;
 import net.minecraft.world.level.ClipContext.Fluid;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class Drive {
@@ -201,6 +207,122 @@ final class Drive {
         return best;
     }
 
+    static void syncPlayerInventory(ServerPlayer player, ServerPlayer controller, Session session) {
+        EntityControl.copyInventory(player.getInventory(), controller.getInventory());
+        controller.inventoryMenu.broadcastChanges();
+        session.lastVictimChangeCount = player.getInventory().getTimesChanged();
+        session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
+    }
+
+    static void abortBreaking(ServerLevel level, ServerPlayer player, Session session) {
+        if (session.breakingPos != null) {
+            player.gameMode.handleBlockBreakAction(
+                    session.breakingPos,
+                    ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+                    Direction.UP,
+                    level.getMaxY(),
+                    0
+            );
+            session.breakingPos = null;
+            session.breakingProgress = 0.0F;
+        }
+    }
+
+    static void tickPlayerAttack(ServerLevel level, ServerPlayer player, ServerPlayer controller, Session session) {
+        if (session.breakCd > 0) {
+            session.breakCd--;
+        }
+
+        if (!session.attack() || player.isUsingItem()) {
+            abortBreaking(level, player, session);
+            if (!session.attack()) {
+                session.breakCd = 0;
+            }
+            return;
+        }
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 blockEnd = eye.add(look.scale(player.blockInteractionRange()));
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, blockEnd, Block.OUTLINE, Fluid.NONE, player));
+        double entityReach = player.entityInteractionRange();
+        if (blockHit.getType() == HitResult.Type.BLOCK) {
+            entityReach = Math.min(entityReach, eye.distanceTo(blockHit.getLocation()));
+        }
+
+        LivingEntity victim = pick(level, player, controller, entityReach);
+        if (victim != null) {
+            abortBreaking(level, player, session);
+            if (session.attackCd <= 0) {
+                player.swing(InteractionHand.MAIN_HAND);
+                player.attack(victim);
+                syncPlayerInventory(player, controller, session);
+                session.attackCd = 8;
+            }
+            return;
+        }
+
+        if (blockHit.getType() != HitResult.Type.BLOCK) {
+            abortBreaking(level, player, session);
+            if (session.attackCd <= 0) {
+                player.swing(InteractionHand.MAIN_HAND);
+                session.attackCd = 8;
+            }
+            return;
+        }
+
+        BlockPos targetPos = blockHit.getBlockPos();
+        BlockState state = level.getBlockState(targetPos);
+        if (state.isAir()) {
+            abortBreaking(level, player, session);
+            return;
+        }
+
+        if (!targetPos.equals(session.breakingPos)) {
+            abortBreaking(level, player, session);
+            if (session.breakCd > 0) {
+                return;
+            }
+            player.gameMode.handleBlockBreakAction(
+                    targetPos,
+                    ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+                    blockHit.getDirection(),
+                    level.getMaxY(),
+                    0
+            );
+            player.swing(InteractionHand.MAIN_HAND);
+            session.attackCd = 5;
+            if (level.getBlockState(targetPos).isAir()) {
+                session.breakCd = 5;
+                syncPlayerInventory(player, controller, session);
+            } else {
+                session.breakingPos = targetPos;
+                session.breakingProgress = state.getDestroyProgress(player, level, targetPos);
+            }
+            return;
+        }
+
+        if (session.attackCd <= 0) {
+            player.swing(InteractionHand.MAIN_HAND);
+            session.attackCd = 5;
+        }
+
+        session.breakingProgress += state.getDestroyProgress(player, level, targetPos);
+        if (session.breakingProgress >= 1.0F) {
+            player.gameMode.handleBlockBreakAction(
+                    targetPos,
+                    ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
+                    blockHit.getDirection(),
+                    level.getMaxY(),
+                    0
+            );
+            session.breakingPos = null;
+            session.breakingProgress = 0.0F;
+            session.breakCd = 5;
+            syncPlayerInventory(player, controller, session);
+        }
+    }
+
     static void attack(ServerLevel level, LivingEntity controlledEntity, ServerPlayer controller, Session session) {
         if (controlledEntity instanceof ServerPlayer player) {
             LivingEntity victim = pick(level, controlledEntity, controller, 3.0);
@@ -208,10 +330,7 @@ final class Drive {
             if (victim != null) {
                 player.attack(victim);
             }
-            EntityControl.copyInventory(player.getInventory(), controller.getInventory());
-            controller.inventoryMenu.broadcastChanges();
-            session.lastVictimChangeCount = player.getInventory().getTimesChanged();
-            session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
+            syncPlayerInventory(player, controller, session);
         } else if (controlledEntity instanceof Mob mob && mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
             mob.swing(InteractionHand.MAIN_HAND);
             LivingEntity victim = pick(level, controlledEntity, controller, 3.5);
@@ -226,11 +345,47 @@ final class Drive {
         Vec3 eye = controlledEntity.getEyePosition();
         Vec3 look = controlledEntity.getLookAngle();
         if (controlledEntity instanceof ServerPlayer player) {
-            player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
-            EntityControl.copyInventory(player.getInventory(), controller.getInventory());
-            controller.inventoryMenu.broadcastChanges();
-            session.lastVictimChangeCount = player.getInventory().getTimesChanged();
-            session.lastControllerChangeCount = controller.getInventory().getTimesChanged();
+            if (controller.containerMenu != controller.inventoryMenu) {
+                return;
+            }
+            if (!player.isUsingItem()) {
+                Vec3 end = eye.add(look.scale(player.blockInteractionRange()));
+                BlockHitResult blockHit = level.clip(new ClipContext(eye, end, Block.OUTLINE, Fluid.NONE, player));
+                boolean used = false;
+                if (blockHit.getType() == HitResult.Type.BLOCK) {
+                    boolean wasShift = player.isShiftKeyDown();
+                    ServerPlayer prevRedirect = EntityControl.menuRedirectController;
+                    player.setShiftKeyDown(session.sneak());
+                    EntityControl.menuRedirectController = controller;
+                    try {
+                        for (InteractionHand hand : InteractionHand.values()) {
+                            ItemStack stack = player.getItemInHand(hand);
+                            InteractionResult result = player.gameMode.useItemOn(player, level, stack, hand, blockHit);
+                            if (result.consumesAction()) {
+                                player.swing(hand);
+                                used = true;
+                                break;
+                            }
+                        }
+                    } finally {
+                        EntityControl.menuRedirectController = prevRedirect;
+                        player.setShiftKeyDown(wasShift);
+                    }
+                }
+                if (!used) {
+                    for (InteractionHand hand : InteractionHand.values()) {
+                        ItemStack stack = player.getItemInHand(hand);
+                        if (!stack.isEmpty()) {
+                            InteractionResult result = player.gameMode.useItem(player, level, stack, hand);
+                            if (result.consumesAction()) {
+                                player.swing(hand);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            syncPlayerInventory(player, controller, session);
         } else if (controlledEntity instanceof Creeper creeper) {
             creeper.ignite();
         } else if (SKELETONS.contains(entityType)) {

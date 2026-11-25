@@ -2,6 +2,7 @@ package me.mizab;
 
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,6 +37,9 @@ public final class Session {
     public float lastSentVictimPitch = Float.NaN;
     public int lastVictimSelectedSlot = -1;
     public boolean pendingCameraSync = false;
+    public BlockPos breakingPos = null;
+    public float breakingProgress = 0.0F;
+    public int breakCd = 0;
 
     public Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;

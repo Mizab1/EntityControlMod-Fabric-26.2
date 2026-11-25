@@ -1,9 +1,11 @@
 package me.mizab.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import java.util.OptionalInt;
 import me.mizab.EntityControl;
 import me.mizab.Session;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -49,5 +51,18 @@ public abstract class ServerPlayerMixin {
     )
     private boolean entityControl$preventShiftExitCamera(boolean original) {
         return !EntityControl.isControlling(this) && original;
+    }
+
+    @Inject(method = "openMenu", at = @At("HEAD"), cancellable = true)
+    private void entityControl$redirectMenuToController(MenuProvider menu, CallbackInfoReturnable<OptionalInt> cir) {
+        ServerPlayer controller = EntityControl.menuRedirectController;
+        if (controller != null && (Object) this != controller) {
+            EntityControl.menuRedirectController = null;
+            try {
+                cir.setReturnValue(controller.openMenu(menu));
+            } finally {
+                EntityControl.menuRedirectController = controller;
+            }
+        }
     }
 }
