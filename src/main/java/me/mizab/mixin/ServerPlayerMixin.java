@@ -1,5 +1,6 @@
 package me.mizab.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import me.mizab.EntityControl;
 import me.mizab.Session;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,5 +41,13 @@ public abstract class ServerPlayerMixin {
                 cir.setReturnValue(dropped);
             }
         }
+    }
+
+    @ModifyExpressionValue(
+        method = "tick",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;wantsToStopRiding()Z")
+    )
+    private boolean entityControl$preventShiftExitCamera(boolean original) {
+        return !EntityControl.isControlling(this) && original;
     }
 }
