@@ -35,6 +35,9 @@ public final class Session {
     public float lastVictimSaturation = -1.0f;
     public float lastSentVictimYaw = Float.NaN;
     public float lastSentVictimPitch = Float.NaN;
+    public float lastSentVictimFwd = Float.NaN;
+    public float lastSentVictimStrafe = Float.NaN;
+    public int lastSentVictimInputFlags = -1;
     public int lastVictimSelectedSlot = -1;
     public boolean pendingCameraSync = false;
     public BlockPos breakingPos = null;

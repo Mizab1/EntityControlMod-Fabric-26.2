@@ -6,6 +6,7 @@
 		"CameraMixin",
 		"HudMixin",
 		"InventoryScreenMixin",
+		"KeyboardInputMixin",
 		"MinecraftMixin"
 	],
 	"injectors": {

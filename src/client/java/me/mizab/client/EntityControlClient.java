@@ -6,6 +6,7 @@ import me.mizab.EntityControl;
 import me.mizab.network.payload.ControllingPlayersPayload;
 import me.mizab.network.payload.HungerPayload;
 import me.mizab.network.payload.InputPayload;
+import me.mizab.network.payload.PossessedInputPayload;
 import me.mizab.network.payload.PossessedLookPayload;
 import me.mizab.network.payload.PossessedPayload;
 import me.mizab.network.payload.StatePayload;
@@ -35,6 +36,9 @@ public class EntityControlClient implements ClientModInitializer {
 	public static volatile float victimTargetYaw;
 	public static volatile float victimTargetPitch;
 	public static volatile boolean hasVictimLook = false;
+	public static volatile float possessedFwd = 0.0F;
+	public static volatile float possessedStrafe = 0.0F;
+	public static volatile int possessedInputFlags = 0;
 	public static float currentSmoothedYaw;
 	public static float currentSmoothedPitch;
 	private static long lastSmoothTime = 0L;
@@ -85,6 +89,9 @@ public class EntityControlClient implements ClientModInitializer {
 			if (!payload.possessed()) {
 				hasVictimLook = false;
 				lastSmoothTime = 0L;
+				possessedFwd = 0.0F;
+				possessedStrafe = 0.0F;
+				possessedInputFlags = 0;
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
@@ -112,6 +119,11 @@ public class EntityControlClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(ControllingPlayersPayload.TYPE, (payload, context) ->
 				controllingPlayers = Set.copyOf(payload.controllerUuids())
 		);
+		ClientPlayNetworking.registerGlobalReceiver(PossessedInputPayload.TYPE, (payload, context) -> {
+			possessedFwd = payload.fwd();
+			possessedStrafe = payload.strafe();
+			possessedInputFlags = payload.flags();
+		});
 
 		HudElementRegistry.attachElementBefore(
 				VanillaHudElements.MISC_OVERLAYS,
@@ -188,6 +200,9 @@ public class EntityControlClient implements ClientModInitializer {
 			isVictimPossessed = false;
 			hasVictimLook = false;
 			lastSmoothTime = 0L;
+			possessedFwd = 0.0F;
+			possessedStrafe = 0.0F;
+			possessedInputFlags = 0;
 			controllingPlayers = Set.of();
 		} else if (isVictimPossessed && hasVictimLook) {
 			updateSmoothLook();
