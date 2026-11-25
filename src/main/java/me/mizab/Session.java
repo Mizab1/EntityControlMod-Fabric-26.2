@@ -35,6 +35,7 @@ public final class Session {
     public float lastSentVictimYaw = Float.NaN;
     public float lastSentVictimPitch = Float.NaN;
     public int lastVictimSelectedSlot = -1;
+    public boolean pendingCameraSync = false;
 
     public Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {
         this.controller = controller;

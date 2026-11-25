@@ -198,7 +198,30 @@ public class EntityControlClient implements ClientModInitializer {
 		} else if (targetId >= 0) {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
-			if (initRot && cameraEntity != null && cameraEntity != client.player) {
+			Entity expectedTarget = client.level.getEntity(targetId);
+			if (expectedTarget != null && expectedTarget != client.player && cameraEntity != expectedTarget) {
+				client.setCameraEntity(expectedTarget);
+				cameraEntity = expectedTarget;
+			}
+
+			if (cameraEntity == null || cameraEntity == client.player || cameraEntity.isRemoved() || cameraEntity.level() != client.level) {
+				while (options.keyAttack.consumeClick()) {
+				}
+				while (options.keyUse.consumeClick()) {
+				}
+				options.keyAttack.setDown(false);
+				options.keyUse.setDown(false);
+				int flags = 0;
+				while (EXIT.consumeClick()) {
+					flags |= 64;
+				}
+				if ((flags & 64) != 0) {
+					ClientPlayNetworking.send(new InputPayload(0.0F, 0.0F, client.player.getYRot(), client.player.getXRot(), flags));
+				}
+				return;
+			}
+
+			if (initRot) {
 				float yaw = cameraEntity.getYRot();
 				float pitch = cameraEntity.getXRot();
 				client.player.setYRot(yaw);

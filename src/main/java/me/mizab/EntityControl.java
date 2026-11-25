@@ -24,6 +24,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
@@ -282,6 +283,9 @@ public class EntityControl implements ModInitializer {
 		sendEmptyEquipment(player);
 		player.setCamera(livingTarget);
 		ServerPlayNetworking.send(player, new StatePayload(livingTarget.getId(), true));
+		if (bodyLevel != livingTarget.level()) {
+			session.pendingCameraSync = true;
+		}
 
 		if (livingTarget instanceof ServerPlayer targetPlayer) {
 			session.savedControllerInventory = saveInventory(player.getInventory());
@@ -443,8 +447,17 @@ public class EntityControl implements ModInitializer {
 			if (controllerPlayer == null) {
 				end(server, session.controller, null, null);
 			} else if (find(server, session.target) instanceof LivingEntity targetEntity && targetEntity.isAlive()) {
-				if (controllerPlayer.getCamera() != targetEntity) {
+				if (controllerPlayer.getCamera() != targetEntity || controllerPlayer.level() != targetEntity.level()) {
+					if (controllerPlayer.level() != targetEntity.level()) {
+						controllerPlayer.setCamera(null);
+					}
 					controllerPlayer.setCamera(targetEntity);
+					ServerPlayNetworking.send(controllerPlayer, new StatePayload(targetEntity.getId(), true));
+					session.pendingCameraSync = true;
+				} else if (session.pendingCameraSync && controllerPlayer.connection != null && controllerPlayer.connection.hasClientLoaded()) {
+					controllerPlayer.connection.send(new ClientboundSetCameraPacket(targetEntity));
+					ServerPlayNetworking.send(controllerPlayer, new StatePayload(targetEntity.getId(), true));
+					session.pendingCameraSync = false;
 				}
 
 				if (server.getTickCount() % 10 == 0) {

@@ -37,4 +37,11 @@ public abstract class EntityMixin {
             ci.cancel();
         }
     }
+
+    @Inject(method = "canUsePortal", at = @At("HEAD"), cancellable = true)
+    private void entityControl$blockControllerPortal(boolean allowVehicles, CallbackInfoReturnable<Boolean> cir) {
+        if (EntityControl.isControlling(this)) {
+            cir.setReturnValue(false);
+        }
+    }
 }
