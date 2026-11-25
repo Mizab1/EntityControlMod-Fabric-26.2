@@ -38,7 +38,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.Mannequin;
@@ -299,16 +298,14 @@ public class EntityControl implements ModInitializer {
 			ServerPlayNetworking.send(player, new HungerPayload(food.getFoodLevel(), food.getSaturationLevel()));
 			session.lastVictimFoodLevel = food.getFoodLevel();
 			session.lastVictimSaturation = food.getSaturationLevel();
-			if (ServerPlayNetworking.canSend(targetPlayer, PossessedInputPayload.TYPE)) {
-				ServerPlayNetworking.send(targetPlayer, new PossessedPayload(true));
-				ServerPlayNetworking.send(targetPlayer, new PossessedLookPayload(session.yaw, session.pitch));
-				ServerPlayNetworking.send(targetPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
-				session.lastSentVictimYaw = session.yaw;
-				session.lastSentVictimPitch = session.pitch;
-				session.lastSentVictimFwd = 0.0F;
-				session.lastSentVictimStrafe = 0.0F;
-				session.lastSentVictimInputFlags = 0;
-			}
+			ServerPlayNetworking.send(targetPlayer, new PossessedPayload(true));
+			ServerPlayNetworking.send(targetPlayer, new PossessedLookPayload(session.yaw, session.pitch));
+			ServerPlayNetworking.send(targetPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
+			session.lastSentVictimYaw = session.yaw;
+			session.lastSentVictimPitch = session.pitch;
+			session.lastSentVictimFwd = 0.0F;
+			session.lastSentVictimStrafe = 0.0F;
+			session.lastSentVictimInputFlags = 0;
 			targetPlayer.getInventory().setSelectedSlot(session.savedControllerSelectedSlot);
 			targetPlayer.connection.send(new ClientboundSetHeldSlotPacket(session.savedControllerSelectedSlot));
 			session.lastVictimSelectedSlot = session.savedControllerSelectedSlot;
@@ -364,16 +361,8 @@ public class EntityControl implements ModInitializer {
 			if (targetEntity instanceof ServerPlayer victimPlayer) {
 				Drive.abortBreaking((ServerLevel) victimPlayer.level(), victimPlayer, session);
 				victimPlayer.removeEffect(MobEffects.SLOWNESS);
-				if (ServerPlayNetworking.canSend(victimPlayer, PossessedInputPayload.TYPE)) {
-					ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
-					ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
-				} else {
-					victimPlayer.xxa = 0.0F;
-					victimPlayer.zza = 0.0F;
-					victimPlayer.setJumping(false);
-					victimPlayer.setShiftKeyDown(false);
-					victimPlayer.setSprinting(false);
-				}
+				ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
+				ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 
@@ -427,7 +416,7 @@ public class EntityControl implements ModInitializer {
 
 			MinecraftServer server = player.level().getServer();
 			if (find(server, session.target) instanceof ServerPlayer victimPlayer) {
-				pushVictim(victimPlayer, session, false);
+				pushVictim(victimPlayer, session);
 			}
 
 			if ((input.flags() & 64) != 0) {
@@ -472,7 +461,7 @@ public class EntityControl implements ModInitializer {
 
 				ServerLevel targetLevel = (ServerLevel) targetEntity.level();
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
-					pushVictim(victimPlayer, session, true);
+					pushVictim(victimPlayer, session);
 					FoodData food = victimPlayer.getFoodData();
 					int foodLevel = food.getFoodLevel();
 					float saturation = food.getSaturationLevel();
@@ -536,84 +525,29 @@ public class EntityControl implements ModInitializer {
 		}
 	}
 
-	static void pushVictim(ServerPlayer victimPlayer, Session session, boolean fromTick) {
+	static void pushVictim(ServerPlayer victimPlayer, Session session) {
 		victimPlayer.setYRot(session.yaw);
 		victimPlayer.setXRot(session.pitch);
 		victimPlayer.setYHeadRot(session.yaw);
 		victimPlayer.setYBodyRot(session.yaw);
 
-		if (ServerPlayNetworking.canSend(victimPlayer, PossessedInputPayload.TYPE)) {
-			if (Float.isNaN(session.lastSentVictimYaw)
-					|| Math.abs(session.yaw - session.lastSentVictimYaw) > 0.01F
-					|| Math.abs(session.pitch - session.lastSentVictimPitch) > 0.01F) {
-				ServerPlayNetworking.send(victimPlayer, new PossessedLookPayload(session.yaw, session.pitch));
-				session.lastSentVictimYaw = session.yaw;
-				session.lastSentVictimPitch = session.pitch;
-			}
-
-			int moveFlags = session.flags & 7;
-			if (Float.isNaN(session.lastSentVictimFwd)
-					|| session.fwd != session.lastSentVictimFwd
-					|| session.strafe != session.lastSentVictimStrafe
-					|| moveFlags != session.lastSentVictimInputFlags) {
-				ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(session.fwd, session.strafe, moveFlags));
-				session.lastSentVictimFwd = session.fwd;
-				session.lastSentVictimStrafe = session.strafe;
-				session.lastSentVictimInputFlags = moveFlags;
-			}
-			return;
+		if (Float.isNaN(session.lastSentVictimYaw)
+				|| Math.abs(session.yaw - session.lastSentVictimYaw) > 0.01F
+				|| Math.abs(session.pitch - session.lastSentVictimPitch) > 0.01F) {
+			ServerPlayNetworking.send(victimPlayer, new PossessedLookPayload(session.yaw, session.pitch));
+			session.lastSentVictimYaw = session.yaw;
+			session.lastSentVictimPitch = session.pitch;
 		}
 
-		driveServerPlayer(victimPlayer, session, fromTick);
-	}
-
-	static void driveServerPlayer(ServerPlayer victimPlayer, Session session, boolean fromTick) {
-		float strafe = session.strafe;
-		float fwd = session.fwd;
-		float lenSq = strafe * strafe + fwd * fwd;
-		if (lenSq > 1.0E-4F) {
-			float invLen = (float) (1.0 / Math.sqrt(lenSq));
-			strafe *= invLen;
-			fwd *= invLen;
-		} else {
-			strafe = 0.0F;
-			fwd = 0.0F;
-		}
-
-		boolean sneaking = session.sneak() && !victimPlayer.getAbilities().flying;
-		victimPlayer.setShiftKeyDown(sneaking);
-		if (sneaking) {
-			float sneakSpeed = (float) victimPlayer.getAttributeValue(Attributes.SNEAKING_SPEED);
-			strafe *= sneakSpeed;
-			fwd *= sneakSpeed;
-		}
-
-		if (victimPlayer.isUsingItem() && !victimPlayer.isPassenger()) {
-			strafe *= 0.2F;
-			fwd *= 0.2F;
-		}
-
-		boolean canSprint = session.sprint()
-				&& session.fwd > 0.0F
-				&& !sneaking
-				&& !victimPlayer.isUsingItem()
-				&& (!victimPlayer.horizontalCollision || victimPlayer.minorHorizontalCollision)
-				&& (victimPlayer.getFoodData().getFoodLevel() > 6 || victimPlayer.getAbilities().mayfly);
-		victimPlayer.setSprinting(canSprint);
-
-		victimPlayer.xxa = strafe;
-		victimPlayer.zza = fwd;
-		victimPlayer.setJumping(session.jump());
-
-		if (fromTick) {
-			if (victimPlayer.getAbilities().flying) {
-				int vertical = (session.jump() ? 1 : 0) - (session.sneak() ? 1 : 0);
-				if (vertical != 0) {
-					victimPlayer.setDeltaMovement(victimPlayer.getDeltaMovement().add(0.0, vertical * victimPlayer.getAbilities().getFlyingSpeed() * 3.0F, 0.0));
-				}
-			} else if (victimPlayer.isInWater() && session.sneak() && victimPlayer.isAffectedByFluids()) {
-				victimPlayer.setDeltaMovement(victimPlayer.getDeltaMovement().add(0.0, -0.04F, 0.0));
-			}
+		int moveFlags = session.flags & 7;
+		if (Float.isNaN(session.lastSentVictimFwd)
+				|| session.fwd != session.lastSentVictimFwd
+				|| session.strafe != session.lastSentVictimStrafe
+				|| moveFlags != session.lastSentVictimInputFlags) {
+			ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(session.fwd, session.strafe, moveFlags));
+			session.lastSentVictimFwd = session.fwd;
+			session.lastSentVictimStrafe = session.strafe;
+			session.lastSentVictimInputFlags = moveFlags;
 		}
 	}
 }
