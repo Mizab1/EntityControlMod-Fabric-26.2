@@ -31,6 +31,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -83,13 +84,16 @@ public class EntityControl implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		PayloadTypeRegistry.serverboundPlay().register(InputPayload.TYPE, InputPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(OpenMenuPayload.TYPE, OpenMenuPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedPayload.TYPE, PossessedPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedLookPayload.TYPE, PossessedLookPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedInputPayload.TYPE, PossessedInputPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ControllingPlayersPayload.TYPE, ControllingPlayersPayload.CODEC);
+
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(OpenMenuPayload.TYPE, (payload, context) -> openMenu(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
@@ -555,6 +559,20 @@ public class EntityControl implements ModInitializer {
 			session.lastSentVictimFwd = session.fwd;
 			session.lastSentVictimStrafe = session.strafe;
 			session.lastSentVictimInputFlags = moveFlags;
+		}
+	}
+
+	private static void openMenu(ServerPlayer player, OpenMenuPayload payload) {
+		MinecraftServer server = player.level().getServer();
+
+		if (player.entityTags().contains("impostor")) {
+			Identifier functionId = Identifier.fromNamespaceAndPath("generic", "control_menu/open_menu");
+			server.getFunctions().get(functionId).ifPresent(func -> {
+				CommandSourceStack source = player.createCommandSourceStack()
+						.withPermission(PermissionSet.ALL_PERMISSIONS)
+						.withSuppressedOutput();
+				server.getFunctions().execute(func, source);
+			});
 		}
 	}
 }

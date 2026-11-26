@@ -2,14 +2,10 @@ package me.mizab.client;
 
 import java.util.Set;
 import java.util.UUID;
+
+import com.mojang.blaze3d.platform.InputConstants;
 import me.mizab.EntityControl;
-import me.mizab.network.payload.ControllingPlayersPayload;
-import me.mizab.network.payload.HungerPayload;
-import me.mizab.network.payload.InputPayload;
-import me.mizab.network.payload.PossessedInputPayload;
-import me.mizab.network.payload.PossessedLookPayload;
-import me.mizab.network.payload.PossessedPayload;
-import me.mizab.network.payload.StatePayload;
+import me.mizab.network.payload.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -53,8 +49,10 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile int targetId = -1;
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
-	static KeyMapping EXIT;
 	private static boolean wasKeyLocked = false;
+	static KeyMapping EXIT;
+	static KeyMapping OPEN_MENU;
+
 
 	public static boolean isControlling() {
 		return targetId >= 0 && rotatable;
@@ -63,7 +61,8 @@ public class EntityControlClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityControl.clientControllingCheck = uuid -> controllingPlayers.contains(uuid);
-		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.controlmod.exit", 88, Category.MISC));
+		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
+		OPEN_MENU = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_N, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
 			targetId = payload.targetId();
 			rotatable = payload.rotatable();
@@ -336,6 +335,9 @@ public class EntityControlClient implements ClientModInitializer {
 	}
 
 	static void endTick(Minecraft client) {
+		while (OPEN_MENU.consumeClick()){
+			ClientPlayNetworking.send(OpenMenuPayload.INSTANCE);
+		}
 		if (isVictimPossessed && hasVictimLook && client.player != null) {
 			client.player.yRotO = currentSmoothedYaw;
 			client.player.xRotO = currentSmoothedPitch;
