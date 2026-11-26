@@ -21,6 +21,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
@@ -50,6 +54,7 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
 	static KeyMapping EXIT;
+	private static boolean wasKeyLocked = false;
 
 	public static boolean isControlling() {
 		return targetId >= 0 && rotatable;
@@ -195,6 +200,21 @@ public class EntityControlClient implements ClientModInitializer {
 	}
 
 	static void startTick(Minecraft client) {
+		boolean keyLocked = isVictimPossessed;
+		if (keyLocked) {
+			if (!wasKeyLocked) {
+				KeyMapping.releaseAll();
+			}
+			if (client.gui.screen() != null && isBlockedScreen(client.gui.screen())) {
+				if (client.player != null && client.player.containerMenu != client.player.inventoryMenu) {
+					client.player.closeContainer();
+				} else {
+					client.gui.setScreen(null);
+				}
+			}
+		}
+		wasKeyLocked = keyLocked;
+
 		if (client.player == null || client.level == null) {
 			targetId = -1;
 			isVictimPossessed = false;
@@ -343,5 +363,17 @@ public class EntityControlClient implements ClientModInitializer {
 				}
 			}
 		}
+	}
+
+	public static boolean isBlockedScreen(Screen screen) {
+		if (screen == null) return false;
+
+		if (screen instanceof DeathScreen
+				|| screen instanceof DisconnectedScreen
+				|| screen instanceof LevelLoadingScreen) {
+			return false;
+		}
+
+		return true;
 	}
 }
