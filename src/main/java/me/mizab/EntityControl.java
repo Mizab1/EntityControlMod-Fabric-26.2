@@ -526,9 +526,13 @@ public class EntityControl implements ModInitializer {
 					session.attackCd = 8;
 				}
 
-				if (session.use() && session.useCd <= 0) {
-					Drive.use(targetLevel, targetEntity, controllerPlayer, session);
-					session.useCd = targetEntity instanceof ServerPlayer ? 4 : 8;
+				if (session.use()) {
+					if (session.useCd <= 0) {
+						Drive.use(targetLevel, targetEntity, controllerPlayer, session);
+						session.useCd = targetEntity instanceof ServerPlayer ? 4 : 8;
+					}
+				} else if (targetEntity instanceof ServerPlayer victimPlayer && victimPlayer.isUsingItem()) {
+					victimPlayer.releaseUsingItem();
 				}
 			} else {
 				end(server, session.controller, controllerPlayer, "The target is no longer available: control ended.");
