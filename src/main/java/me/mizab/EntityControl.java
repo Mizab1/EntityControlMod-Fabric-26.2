@@ -3,12 +3,13 @@ package me.mizab;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import me.mizab.network.payload.*;
@@ -53,8 +54,9 @@ import net.minecraft.world.phys.AABB;
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
 	public static volatile Predicate<UUID> clientControllingCheck = uuid -> false;
+	public static volatile BooleanSupplier clientPossessedCheck = () -> false;
 	public static ServerPlayer menuRedirectController = null;
-	static final Map<UUID, Session> SESSIONS = new HashMap<>();
+	static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
 	public static void copyInventory(Inventory from, Inventory to) {
 		for (int i = 0; i < from.getContainerSize() && i < to.getContainerSize(); i++) {

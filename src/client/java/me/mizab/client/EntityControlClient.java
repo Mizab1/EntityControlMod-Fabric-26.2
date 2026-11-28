@@ -61,6 +61,7 @@ public class EntityControlClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityControl.clientControllingCheck = uuid -> controllingPlayers.contains(uuid);
+		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
 		OPEN_MENU = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_N, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
