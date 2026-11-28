@@ -288,6 +288,7 @@ public class EntityControl implements ModInitializer {
 		player.setInvulnerable(true);
 		player.removeAllEffects();
 		player.addTag("controller");
+		livingTarget.addTag("victim");
 		player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 40, 0, false, false, false));
 		sendEmptyEquipment(player);
 		player.setCamera(livingTarget);
@@ -391,6 +392,7 @@ public class EntityControl implements ModInitializer {
 				player.closeContainer();
 				player.removeAllEffects();
 				player.removeTag("controller");
+				if(targetEntity != null) targetEntity.removeTag("victim");
 				sendRealEquipment(player);
 				player.setInvulnerable(session.wasInvulnerable);
 				player.clearFire();
