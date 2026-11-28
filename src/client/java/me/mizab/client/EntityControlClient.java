@@ -46,6 +46,7 @@ public class EntityControlClient implements ClientModInitializer {
 	public static volatile int victimFoodLevel = 20;
 	public static volatile float victimSaturation = 5.0f;
 	private static volatile Set<UUID> controllingPlayers = Set.of();
+	private static volatile Set<UUID> targetEntities = Set.of();
 	static volatile int targetId = -1;
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
@@ -61,6 +62,7 @@ public class EntityControlClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityControl.clientControllingCheck = uuid -> controllingPlayers.contains(uuid);
+		EntityControl.clientTargetCheck = uuid -> targetEntities.contains(uuid);
 		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
 		OPEN_MENU = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_N, Category.MISC));
@@ -121,9 +123,10 @@ public class EntityControlClient implements ClientModInitializer {
 				}
 			}
 		});
-		ClientPlayNetworking.registerGlobalReceiver(ControllingPlayersPayload.TYPE, (payload, context) ->
-				controllingPlayers = Set.copyOf(payload.controllerUuids())
-		);
+		ClientPlayNetworking.registerGlobalReceiver(ControllingPlayersPayload.TYPE, (payload, context) -> {
+			controllingPlayers = Set.copyOf(payload.controllerUuids());
+			targetEntities = Set.copyOf(payload.targetUuids());
+		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedInputPayload.TYPE, (payload, context) -> {
 			possessedFwd = payload.fwd();
 			possessedStrafe = payload.strafe();
@@ -224,6 +227,7 @@ public class EntityControlClient implements ClientModInitializer {
 			possessedStrafe = 0.0F;
 			possessedInputFlags = 0;
 			controllingPlayers = Set.of();
+			targetEntities = Set.of();
 		} else if (isVictimPossessed && hasVictimLook) {
 			updateSmoothLook();
 

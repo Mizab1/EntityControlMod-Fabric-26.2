@@ -54,6 +54,7 @@ import net.minecraft.world.phys.AABB;
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
 	public static volatile Predicate<UUID> clientControllingCheck = uuid -> false;
+	public static volatile Predicate<UUID> clientTargetCheck = uuid -> false;
 	public static volatile BooleanSupplier clientPossessedCheck = () -> false;
 	public static ServerPlayer menuRedirectController = null;
 	static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
@@ -100,7 +101,7 @@ public class EntityControl implements ModInitializer {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
 		ServerPlayConnectionEvents.JOIN.register(
-				(handler, sender, server) -> sender.sendPacket(new ControllingPlayersPayload(List.copyOf(SESSIONS.keySet())))
+				(handler, sender, server) -> sender.sendPacket(createControllersPayload())
 		);
 		ServerPlayConnectionEvents.DISCONNECT.register(
 				(handler, server) -> end(server, handler.getPlayer().getUUID(), handler.getPlayer(), null)
@@ -185,8 +186,14 @@ public class EntityControl implements ModInitializer {
 		return SESSIONS.containsKey(player.getUUID());
 	}
 
+	static ControllingPlayersPayload createControllersPayload() {
+		List<UUID> controllers = List.copyOf(SESSIONS.keySet());
+		List<UUID> targets = SESSIONS.values().stream().map(session -> session.target).toList();
+		return new ControllingPlayersPayload(controllers, targets);
+	}
+
 	static void broadcastControllers(MinecraftServer server) {
-		ControllingPlayersPayload payload = new ControllingPlayersPayload(List.copyOf(SESSIONS.keySet()));
+		ControllingPlayersPayload payload = createControllersPayload();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (ServerPlayNetworking.canSend(player, ControllingPlayersPayload.TYPE)) {
 				ServerPlayNetworking.send(player, payload);
@@ -218,6 +225,16 @@ public class EntityControl implements ModInitializer {
 			}
 		}
 		return false;
+	}
+
+	public static boolean isTargetEntity(Entity entity) {
+		if (entity == null) {
+			return false;
+		}
+		if (entity.level().isClientSide()) {
+			return clientTargetCheck.test(entity.getUUID());
+		}
+		return isTarget(entity.getUUID());
 	}
 
 	public static void syncVictimPickup(ServerPlayer victimPlayer) {

@@ -44,4 +44,18 @@ public abstract class EntityMixin {
             cir.setReturnValue(false);
         }
     }
+
+    @Inject(method = "isCurrentlyGlowing", at = @At("HEAD"), cancellable = true)
+    private void entityControl$glowWhenPossessed(CallbackInfoReturnable<Boolean> cir) {
+        if (EntityControl.isTargetEntity((Entity) (Object) this)) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "getTeamColor", at = @At("HEAD"), cancellable = true)
+    private void entityControl$redGlowOutline(CallbackInfoReturnable<Integer> cir) {
+        if (EntityControl.isTargetEntity((Entity) (Object) this)) {
+            cir.setReturnValue(0xFF5555);
+        }
+    }
 }
