@@ -12,7 +12,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
+import me.mizab.entitycontrol.effect.ModEffects;
 import me.mizab.entitycontrol.network.payload.*;
+import me.mizab.entitycontrol.potion.ModPotions;
+import me.mizab.entitycontrol.registries.ModPotionRecipes;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -50,9 +53,13 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class EntityControl implements ModInitializer {
 	public static final String ID = "entity-control";
+	public static final Logger LOGGER = LoggerFactory.getLogger(ID);
+
 	public static volatile Predicate<UUID> clientControllingCheck = uuid -> false;
 	public static volatile Predicate<UUID> clientTargetCheck = uuid -> false;
 	public static volatile BooleanSupplier clientPossessedCheck = () -> false;
@@ -111,6 +118,10 @@ public class EntityControl implements ModInitializer {
 				end(server, controllerUuid, null, null);
 			}
 		});
+
+		ModPotions.registerPotions();
+		ModPotionRecipes.registerPotionsRecipes();
+		ModEffects.registerEffects();
 	}
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {

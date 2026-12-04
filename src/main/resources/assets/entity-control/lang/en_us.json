@@ -1,0 +1,8 @@
+{
+  "key.entity_control.exit": "Exit Control",
+  "key.entity_control.open_menu": "Open Control Menu",
+  "effect.entity-control.deterrence": "Deterrence",
+  "item.minecraft.potion.effect.deterrence_potion": "Potion of Deterrence",
+  "item.minecraft.splash_potion.effect.deterrence_potion": "Splash Potion of Deterrence",
+  "item.minecraft.lingering_potion.effect.deterrence_potion": "Lingering Potion of Deterrence"
+}
