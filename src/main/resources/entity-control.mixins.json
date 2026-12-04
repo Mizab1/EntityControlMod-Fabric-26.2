@@ -1,16 +1,16 @@
 {
 	"required": true,
-	"package": "me.mizab.mixin",
+	"package": "me.mizab.entitycontrol.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"AbstractArrowMixin",
-		"EntityMixin",
-		"ExperienceOrbMixin",
-		"ItemEntityMixin",
-		"LivingEntityMixin",
-		"PlayerMixin",
-		"ServerEntityMixin",
-		"ServerPlayerMixin"
+      "AbstractArrowMixin",
+      "EntityMixin",
+      "ExperienceOrbMixin",
+      "ItemEntityMixin",
+      "LivingEntityMixin",
+      "PlayerMixin",
+      "ServerEntityMixin",
+      "ServerPlayerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -1,16 +1,16 @@
 {
 	"required": true,
-	"package": "me.mizab.client.mixin",
+	"package": "me.mizab.entitycontrol.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"CameraMixin",
-		"HudMixin",
-		"InventoryScreenMixin",
-		"KeyboardInputMixin",
-		"MinecraftMixin",
-		"GuiMixin",
-		"KeyboardHandlerMixin",
-		"MouseHandlerMixin"
+      "CameraMixin",
+      "HudMixin",
+      "InventoryScreenMixin",
+      "KeyboardInputMixin",
+      "MinecraftMixin",
+      "GuiMixin",
+      "KeyboardHandlerMixin",
+      "MouseHandlerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

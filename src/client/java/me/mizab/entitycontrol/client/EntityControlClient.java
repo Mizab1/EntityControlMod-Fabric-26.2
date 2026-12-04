@@ -1,0 +1,386 @@
+package me.mizab.entitycontrol.client;
+
+import java.util.Set;
+import java.util.UUID;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import me.mizab.entitycontrol.EntityControl;
+import me.mizab.entitycontrol.network.payload.*;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.KeyMapping.Category;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+
+public class EntityControlClient implements ClientModInitializer {
+	public static volatile boolean isVictimPossessed = false;
+	public static volatile float victimTargetYaw;
+	public static volatile float victimTargetPitch;
+	public static volatile boolean hasVictimLook = false;
+	public static volatile float possessedFwd = 0.0F;
+	public static volatile float possessedStrafe = 0.0F;
+	public static volatile int possessedInputFlags = 0;
+	public static float currentSmoothedYaw;
+	public static float currentSmoothedPitch;
+	private static long lastSmoothTime = 0L;
+	private static final Identifier VIGNETTE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/vignette.png");
+	public static volatile int victimFoodLevel = 20;
+	public static volatile float victimSaturation = 5.0f;
+	private static volatile Set<UUID> controllingPlayers = Set.of();
+	private static volatile Set<UUID> targetEntities = Set.of();
+	static volatile int targetId = -1;
+	static volatile boolean rotatable;
+	static volatile boolean initRot;
+	private static boolean wasKeyLocked = false;
+	static KeyMapping EXIT;
+	static KeyMapping OPEN_MENU;
+
+
+	public static boolean isControlling() {
+		return targetId >= 0 && rotatable;
+	}
+
+	@Override
+	public void onInitializeClient() {
+		EntityControl.clientControllingCheck = uuid -> controllingPlayers.contains(uuid);
+		EntityControl.clientTargetCheck = uuid -> targetEntities.contains(uuid);
+		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
+		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
+		OPEN_MENU = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_N, Category.MISC));
+		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
+			targetId = payload.targetId();
+			rotatable = payload.rotatable();
+			initRot = targetId >= 0;
+			if (targetId < 0) {
+				victimFoodLevel = 20;
+				victimSaturation = 5.0f;
+				Minecraft client = Minecraft.getInstance();
+				if (client.player != null) {
+					client.player.xBob = client.player.getXRot();
+					client.player.xBobO = client.player.getXRot();
+					client.player.yBob = client.player.getYRot();
+					client.player.yBobO = client.player.getYRot();
+				}
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(HungerPayload.TYPE, (payload, context) -> {
+			victimFoodLevel = payload.foodLevel();
+			victimSaturation = payload.saturation();
+			Minecraft client = Minecraft.getInstance();
+			if (client.level != null && client.getCameraEntity() instanceof Player player) {
+				player.getFoodData().setFoodLevel(payload.foodLevel());
+				player.getFoodData().setSaturation(payload.saturation());
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedPayload.TYPE, (payload, context) -> {
+			isVictimPossessed = payload.possessed();
+			if (!payload.possessed()) {
+				hasVictimLook = false;
+				lastSmoothTime = 0L;
+				possessedFwd = 0.0F;
+				possessedStrafe = 0.0F;
+				possessedInputFlags = 0;
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
+			victimTargetYaw = payload.yaw();
+			victimTargetPitch = payload.pitch();
+			if (!hasVictimLook) {
+				currentSmoothedYaw = payload.yaw();
+				currentSmoothedPitch = payload.pitch();
+				lastSmoothTime = Util.getMillis();
+				hasVictimLook = true;
+
+				Minecraft client = Minecraft.getInstance();
+				if (client.player != null) {
+					client.player.setYRot(currentSmoothedYaw);
+					client.player.setXRot(currentSmoothedPitch);
+					client.player.yRotO = currentSmoothedYaw;
+					client.player.xRotO = currentSmoothedPitch;
+					client.player.setYHeadRot(currentSmoothedYaw);
+					client.player.yHeadRotO = currentSmoothedYaw;
+					client.player.setYBodyRot(currentSmoothedYaw);
+					client.player.yBodyRotO = currentSmoothedYaw;
+				}
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ControllingPlayersPayload.TYPE, (payload, context) -> {
+			controllingPlayers = Set.copyOf(payload.controllerUuids());
+			targetEntities = Set.copyOf(payload.targetUuids());
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedInputPayload.TYPE, (payload, context) -> {
+			possessedFwd = payload.fwd();
+			possessedStrafe = payload.strafe();
+			possessedInputFlags = payload.flags();
+		});
+
+		HudElementRegistry.attachElementBefore(
+				VanillaHudElements.MISC_OVERLAYS,
+				EntityControl.id("possessed_vignette"),
+				(extractor, deltaTracker) -> {
+					if (!isVictimPossessed) {
+						return;
+					}
+
+					// Red vignette
+					float time = (float) (Util.getMillis() % 2000L) / 2000.0F;
+					float pulse = ((Mth.sin(time * (float) Math.PI * 2.0F) + 1.0F) / 2.0F) * 0.35F;
+					int color = ARGB.colorFromFloat(1.0F, pulse, 1.0F, 1.0F);
+
+					extractor.blit(
+							RenderPipelines.VIGNETTE,
+							VIGNETTE_TEXTURE,
+							0, 0, 0.0F, 0.0F,
+							extractor.guiWidth(), extractor.guiHeight(),
+							extractor.guiWidth(), extractor.guiHeight(),
+							color
+					);
+				}
+		);
+		ClientTickEvents.START_CLIENT_TICK.register(EntityControlClient::startTick);
+		ClientTickEvents.END_CLIENT_TICK.register(EntityControlClient::endTick);
+	}
+
+	public static void updateSmoothLook() {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null) {
+			return;
+		}
+
+		long now = Util.getMillis();
+		if (lastSmoothTime == 0L) {
+			lastSmoothTime = now;
+			currentSmoothedYaw = client.player.getYRot();
+			currentSmoothedPitch = client.player.getXRot();
+		}
+
+		float dt = (float) (now - lastSmoothTime) / 1000.0F;
+		lastSmoothTime = now;
+		if (dt > 0.1F) {
+			dt = 0.1F;
+		}
+
+		float deltaYaw = Mth.wrapDegrees(victimTargetYaw - currentSmoothedYaw);
+		float deltaPitch = victimTargetPitch - currentSmoothedPitch;
+
+		if (Math.abs(deltaYaw) < 0.001F && Math.abs(deltaPitch) < 0.001F) {
+			currentSmoothedYaw = victimTargetYaw;
+			currentSmoothedPitch = victimTargetPitch;
+		} else if (dt > 0.0F) {
+			// Speed 28.0 gives instantaneous response with silky smooth interpolation across any frame rate (60/144/240Hz)
+			float factor = 1.0F - (float) Math.exp(-28.0F * dt);
+			currentSmoothedYaw += deltaYaw * factor;
+			currentSmoothedPitch += deltaPitch * factor;
+		}
+
+		client.player.setYRot(currentSmoothedYaw);
+		client.player.setXRot(currentSmoothedPitch);
+		client.player.yRotO = currentSmoothedYaw;
+		client.player.xRotO = currentSmoothedPitch;
+		client.player.setYHeadRot(currentSmoothedYaw);
+		client.player.yHeadRotO = currentSmoothedYaw;
+		client.player.setYBodyRot(currentSmoothedYaw);
+		client.player.yBodyRotO = currentSmoothedYaw;
+	}
+
+	static void startTick(Minecraft client) {
+		boolean keyLocked = isVictimPossessed;
+		if (keyLocked) {
+			if (!wasKeyLocked) {
+				KeyMapping.releaseAll();
+			}
+			if (client.gui.screen() != null && isBlockedScreen(client.gui.screen())) {
+				if (client.player != null && client.player.containerMenu != client.player.inventoryMenu) {
+					client.player.closeContainer();
+				} else {
+					client.gui.setScreen(null);
+				}
+			}
+		}
+		wasKeyLocked = keyLocked;
+
+		if (client.player == null || client.level == null) {
+			targetId = -1;
+			isVictimPossessed = false;
+			hasVictimLook = false;
+			lastSmoothTime = 0L;
+			possessedFwd = 0.0F;
+			possessedStrafe = 0.0F;
+			possessedInputFlags = 0;
+			controllingPlayers = Set.of();
+			targetEntities = Set.of();
+		} else if (isVictimPossessed && hasVictimLook) {
+			updateSmoothLook();
+
+			if (client.options.getCameraType() != CameraType.FIRST_PERSON) {
+				client.options.setCameraType(CameraType.FIRST_PERSON);
+			}
+		} else if (targetId >= 0) {
+			Options options = client.options;
+			Entity cameraEntity = client.getCameraEntity();
+			Entity expectedTarget = client.level.getEntity(targetId);
+			if (expectedTarget != null && expectedTarget != client.player && cameraEntity != expectedTarget) {
+				client.setCameraEntity(expectedTarget);
+				cameraEntity = expectedTarget;
+			}
+
+			if (cameraEntity == null || cameraEntity == client.player || cameraEntity.isRemoved() || cameraEntity.level() != client.level) {
+				while (options.keyAttack.consumeClick()) {
+				}
+				while (options.keyUse.consumeClick()) {
+				}
+				int flags = 0;
+				while (EXIT.consumeClick()) {
+					flags |= 64;
+				}
+				if ((flags & 64) != 0) {
+					ClientPlayNetworking.send(new InputPayload(0.0F, 0.0F, client.player.getYRot(), client.player.getXRot(), flags));
+				}
+				return;
+			}
+
+			if (initRot) {
+				float yaw = cameraEntity.getYRot();
+				float pitch = cameraEntity.getXRot();
+				client.player.setYRot(yaw);
+				client.player.setXRot(pitch);
+				client.player.yRotO = yaw;
+				client.player.xRotO = pitch;
+				client.player.xBob = pitch;
+				client.player.xBobO = pitch;
+				client.player.yBob = yaw;
+				client.player.yBobO = yaw;
+				initRot = false;
+			}
+
+			boolean hasOpenScreen = client.gui.screen() != null;
+			float forwardImpulse = 0.0F;
+			float strafeImpulse = 0.0F;
+			int flags = 0;
+			if (!hasOpenScreen) {
+				if (options.keyUp.isDown()) {
+					forwardImpulse++;
+				}
+
+				if (options.keyDown.isDown()) {
+					forwardImpulse--;
+				}
+
+				if (options.keyLeft.isDown()) {
+					strafeImpulse++;
+				}
+
+				if (options.keyRight.isDown()) {
+					strafeImpulse--;
+				}
+
+				if (options.keyJump.isDown()) {
+					flags |= 1;
+				}
+
+				if (options.keyShift.isDown()) {
+					flags |= 2;
+				}
+
+				if (options.keySprint.isDown()) {
+					flags |= 4;
+				}
+
+				if (options.keyAttack.isDown()) {
+					flags |= 8;
+				}
+
+				if (options.keyUse.isDown()) {
+					flags |= 16;
+				}
+			}
+
+			boolean controllingPlayer = (targetId >= 0 && cameraEntity instanceof Player && cameraEntity != client.player);
+			if (controllingPlayer) {
+				if (options.keyInventory.consumeClick()) {
+					client.gui.setScreen(new InventoryScreen(client.player));
+				}
+			} else {
+				while (options.keyInventory.consumeClick()) {
+					flags |= 32;
+				}
+			}
+
+			while (EXIT.consumeClick()) {
+				flags |= 64;
+			}
+
+			while (options.keyAttack.consumeClick()) {
+			}
+
+			while (options.keyUse.consumeClick()) {
+			}
+
+			ClientPlayNetworking.send(new InputPayload(forwardImpulse, strafeImpulse, client.player.getYRot(), client.player.getXRot(), flags));
+		}
+	}
+
+	static void endTick(Minecraft client) {
+		while (OPEN_MENU.consumeClick()){
+			ClientPlayNetworking.send(OpenMenuPayload.INSTANCE);
+		}
+		if (isVictimPossessed && hasVictimLook && client.player != null) {
+			client.player.yRotO = currentSmoothedYaw;
+			client.player.xRotO = currentSmoothedPitch;
+			client.player.setYRot(currentSmoothedYaw);
+			client.player.setXRot(currentSmoothedPitch);
+			client.player.setYHeadRot(currentSmoothedYaw);
+			client.player.setYBodyRot(currentSmoothedYaw);
+		} else if (targetId >= 0 && rotatable && client.player != null) {
+			client.player.yBobO = client.player.yBob;
+			client.player.xBobO = client.player.xBob;
+			client.player.xBob += (client.player.getXRot() - client.player.xBob) * 0.5F;
+			client.player.yBob += (client.player.getYRot() - client.player.yBob) * 0.5F;
+
+			Entity cameraEntity = client.getCameraEntity();
+			if (cameraEntity != null && cameraEntity != client.player) {
+				float yaw = client.player.getYRot();
+				float pitch = Mth.clamp(client.player.getXRot(), -90.0F, 90.0F);
+				cameraEntity.yRotO = cameraEntity.getYRot();
+				cameraEntity.xRotO = cameraEntity.getXRot();
+				cameraEntity.setYRot(yaw);
+				cameraEntity.setXRot(pitch);
+				if (cameraEntity instanceof LivingEntity livingCameraEntity) {
+					livingCameraEntity.setYHeadRot(yaw);
+					livingCameraEntity.setYBodyRot(yaw);
+				}
+			}
+		}
+	}
+
+	public static boolean isBlockedScreen(Screen screen) {
+		if (screen == null) return false;
+
+		if (screen instanceof DeathScreen
+				|| screen instanceof DisconnectedScreen
+				|| screen instanceof LevelLoadingScreen) {
+			return false;
+		}
+
+		return true;
+	}
+}

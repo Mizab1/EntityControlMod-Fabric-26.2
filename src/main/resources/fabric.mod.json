@@ -16,13 +16,13 @@
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"me.mizab.EntityControl"
+          "me.mizab.entitycontrol.EntityControl"
 		],
 		"client": [
-			"me.mizab.client.EntityControlClient"
+          "me.mizab.entitycontrol.client.EntityControlClient"
 		],
 		"voicechat": [
-			"me.mizab.voicechat.EntityControlVoicechatPlugin"
+          "me.mizab.entitycontrol.voicechat.EntityControlVoicechatPlugin"
 		]
 	},
 	"mixins": [
