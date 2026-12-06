@@ -1,13 +1,11 @@
 package me.mizab.entitycontrol.client;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.Set;
 import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import me.mizab.entitycontrol.EntityControl;
+import me.mizab.entitycontrol.client.compat.FlashbackCompat;
 import me.mizab.entitycontrol.network.payload.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -56,31 +54,11 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile boolean initRot;
 	private static boolean wasKeyLocked = false;
 	private static final boolean FLASHBACK_LOADED = FabricLoader.getInstance().isModLoaded("flashback");
-	private static final MethodHandle FLASHBACK_IS_IN_REPLAY = resolveFlashbackIsInReplay();
 	static KeyMapping EXIT;
 	static KeyMapping OPEN_MENU;
 
-	private static MethodHandle resolveFlashbackIsInReplay() {
-		if (!FLASHBACK_LOADED) {
-			return null;
-		}
-		try {
-			Class<?> flashbackClass = Class.forName("com.moulberry.flashback.Flashback");
-			return MethodHandles.lookup().findStatic(flashbackClass, "isInReplay", MethodType.methodType(boolean.class));
-		} catch (Throwable ignored) {
-			return null;
-		}
-	}
-
 	public static boolean isInFlashbackReplay() {
-		if (!FLASHBACK_LOADED || FLASHBACK_IS_IN_REPLAY == null) {
-			return false;
-		}
-		try {
-			return (boolean) FLASHBACK_IS_IN_REPLAY.invokeExact();
-		} catch (Throwable ignored) {
-			return false;
-		}
+		return FLASHBACK_LOADED && FlashbackCompat.isInReplay();
 	}
 
 	public static boolean isVictimInputLocked() {
