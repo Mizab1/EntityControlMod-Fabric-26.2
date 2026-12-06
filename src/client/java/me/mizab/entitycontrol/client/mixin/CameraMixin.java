@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CameraMixin {
     @Inject(method = "alignWithEntity", at = @At("HEAD"))
     private void entityControl$onAlignWithEntity(float partialTick, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed && EntityControlClient.hasVictimLook) {
+        if (EntityControlClient.isVictimInputLocked() && EntityControlClient.hasVictimLook) {
             EntityControlClient.updateSmoothLook();
         }
     }

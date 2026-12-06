@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardInputMixin extends ClientInput {
     @Inject(method = "tick", at = @At("TAIL"))
     private void entityControl$overridePossessedInput(CallbackInfo ci) {
-        if (!EntityControlClient.isVictimPossessed) {
+        if (!EntityControlClient.isVictimInputLocked()) {
             return;
         }
         float fwd = EntityControlClient.possessedFwd;

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class GuiMixin {
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void entityControl$blockScreens(@Nullable Screen screen, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed && EntityControlClient.isBlockedScreen(screen)) {
+        if (EntityControlClient.isVictimInputLocked() && EntityControlClient.isBlockedScreen(screen)) {
             ci.cancel();
         }
     }

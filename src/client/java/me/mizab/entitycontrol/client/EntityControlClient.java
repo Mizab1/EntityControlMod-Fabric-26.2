@@ -1,5 +1,8 @@
 package me.mizab.entitycontrol.client;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Set;
 import java.util.UUID;
 
@@ -7,6 +10,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import me.mizab.entitycontrol.EntityControl;
 import me.mizab.entitycontrol.network.payload.*;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -51,12 +55,40 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
 	private static boolean wasKeyLocked = false;
+	private static final boolean FLASHBACK_LOADED = FabricLoader.getInstance().isModLoaded("flashback");
+	private static final MethodHandle FLASHBACK_IS_IN_REPLAY = resolveFlashbackIsInReplay();
 	static KeyMapping EXIT;
 	static KeyMapping OPEN_MENU;
 
+	private static MethodHandle resolveFlashbackIsInReplay() {
+		if (!FLASHBACK_LOADED) {
+			return null;
+		}
+		try {
+			Class<?> flashbackClass = Class.forName("com.moulberry.flashback.Flashback");
+			return MethodHandles.lookup().findStatic(flashbackClass, "isInReplay", MethodType.methodType(boolean.class));
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	public static boolean isInFlashbackReplay() {
+		if (!FLASHBACK_LOADED || FLASHBACK_IS_IN_REPLAY == null) {
+			return false;
+		}
+		try {
+			return (boolean) FLASHBACK_IS_IN_REPLAY.invokeExact();
+		} catch (Throwable ignored) {
+			return false;
+		}
+	}
+
+	public static boolean isVictimInputLocked() {
+		return isVictimPossessed && !isInFlashbackReplay();
+	}
 
 	public static boolean isControlling() {
-		return targetId >= 0 && rotatable;
+		return targetId >= 0 && rotatable && !isInFlashbackReplay();
 	}
 
 	@Override
@@ -203,7 +235,7 @@ public class EntityControlClient implements ClientModInitializer {
 	}
 
 	static void startTick(Minecraft client) {
-		boolean keyLocked = isVictimPossessed;
+		boolean keyLocked = isVictimInputLocked();
 		if (keyLocked) {
 			if (!wasKeyLocked) {
 				KeyMapping.releaseAll();
@@ -228,13 +260,13 @@ public class EntityControlClient implements ClientModInitializer {
 			possessedInputFlags = 0;
 			controllingPlayers = Set.of();
 			targetEntities = Set.of();
-		} else if (isVictimPossessed && hasVictimLook) {
+		} else if (isVictimInputLocked() && hasVictimLook) {
 			updateSmoothLook();
 
 			if (client.options.getCameraType() != CameraType.FIRST_PERSON) {
 				client.options.setCameraType(CameraType.FIRST_PERSON);
 			}
-		} else if (targetId >= 0) {
+		} else if (targetId >= 0 && !isInFlashbackReplay()) {
 			Options options = client.options;
 			Entity cameraEntity = client.getCameraEntity();
 			Entity expectedTarget = client.level.getEntity(targetId);
@@ -340,17 +372,19 @@ public class EntityControlClient implements ClientModInitializer {
 	}
 
 	static void endTick(Minecraft client) {
-		while (OPEN_MENU.consumeClick()){
-			ClientPlayNetworking.send(OpenMenuPayload.INSTANCE);
+		while (OPEN_MENU.consumeClick()) {
+			if (client.player != null && client.getConnection() != null && !isVictimInputLocked() && !isInFlashbackReplay()) {
+				ClientPlayNetworking.send(OpenMenuPayload.INSTANCE);
+			}
 		}
-		if (isVictimPossessed && hasVictimLook && client.player != null) {
+		if (isVictimInputLocked() && hasVictimLook && client.player != null) {
 			client.player.yRotO = currentSmoothedYaw;
 			client.player.xRotO = currentSmoothedPitch;
 			client.player.setYRot(currentSmoothedYaw);
 			client.player.setXRot(currentSmoothedPitch);
 			client.player.setYHeadRot(currentSmoothedYaw);
 			client.player.setYBodyRot(currentSmoothedYaw);
-		} else if (targetId >= 0 && rotatable && client.player != null) {
+		} else if (targetId >= 0 && rotatable && !isInFlashbackReplay() && client.player != null) {
 			client.player.yBobO = client.player.yBob;
 			client.player.xBobO = client.player.xBob;
 			client.player.xBob += (client.player.getXRot() - client.player.xBob) * 0.5F;

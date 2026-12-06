@@ -12,21 +12,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MouseHandlerMixin {
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void entityControl$cancelMouseButton(long handle, MouseButtonInfo rawButtonInfo, int action, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed) {
+        if (EntityControlClient.isVictimInputLocked()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void entityControl$cancelMouseScroll(long handle, double xoffset, double yoffset, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed) {
+        if (EntityControlClient.isVictimInputLocked()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
     private void entityControl$cancelMousePlayer(double mousea, CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed) {
+        if (EntityControlClient.isVictimInputLocked()) {
             ci.cancel();
         }
     }

@@ -33,7 +33,7 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "handleKeybinds", at = @At("HEAD"), cancellable = true)
     private void entityControl$suppressVictimKeybinds(CallbackInfo ci) {
-        if (EntityControlClient.isVictimPossessed) {
+        if (EntityControlClient.isVictimInputLocked()) {
             ci.cancel();
         }
     }
