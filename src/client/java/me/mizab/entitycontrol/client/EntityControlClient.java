@@ -53,9 +53,11 @@ public class EntityControlClient implements ClientModInitializer {
 	static volatile boolean rotatable;
 	static volatile boolean initRot;
 	private static boolean wasKeyLocked = false;
+	private static float lastSentCtrlFwd = Float.NaN;
+	private static float lastSentCtrlStrafe = Float.NaN;
+	private static int lastSentCtrlFlags = -1;
 	private static final boolean FLASHBACK_LOADED = FabricLoader.getInstance().isModLoaded("flashback");
 	static KeyMapping EXIT;
-	static KeyMapping OPEN_MENU;
 
 	public static boolean isInFlashbackReplay() {
 		return FLASHBACK_LOADED && FlashbackCompat.isInReplay();
@@ -75,7 +77,6 @@ public class EntityControlClient implements ClientModInitializer {
 		EntityControl.clientTargetCheck = uuid -> targetEntities.contains(uuid);
 		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
-		OPEN_MENU = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_N, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
 			targetId = payload.targetId();
 			rotatable = payload.rotatable();
@@ -83,6 +84,9 @@ public class EntityControlClient implements ClientModInitializer {
 			if (targetId < 0) {
 				victimFoodLevel = 20;
 				victimSaturation = 5.0f;
+				lastSentCtrlFwd = Float.NaN;
+				lastSentCtrlStrafe = Float.NaN;
+				lastSentCtrlFlags = -1;
 				Minecraft client = Minecraft.getInstance();
 				if (client.player != null) {
 					client.player.xBob = client.player.getXRot();
@@ -236,6 +240,9 @@ public class EntityControlClient implements ClientModInitializer {
 			possessedFwd = 0.0F;
 			possessedStrafe = 0.0F;
 			possessedInputFlags = 0;
+			lastSentCtrlFwd = Float.NaN;
+			lastSentCtrlStrafe = Float.NaN;
+			lastSentCtrlFlags = -1;
 			controllingPlayers = Set.of();
 			targetEntities = Set.of();
 		} else if (isVictimInputLocked() && hasVictimLook) {
@@ -283,46 +290,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 
 			boolean hasOpenScreen = client.gui.screen() != null;
-			float forwardImpulse = 0.0F;
-			float strafeImpulse = 0.0F;
-			int flags = 0;
-			if (!hasOpenScreen) {
-				if (options.keyUp.isDown()) {
-					forwardImpulse++;
-				}
-
-				if (options.keyDown.isDown()) {
-					forwardImpulse--;
-				}
-
-				if (options.keyLeft.isDown()) {
-					strafeImpulse++;
-				}
-
-				if (options.keyRight.isDown()) {
-					strafeImpulse--;
-				}
-
-				if (options.keyJump.isDown()) {
-					flags |= 1;
-				}
-
-				if (options.keyShift.isDown()) {
-					flags |= 2;
-				}
-
-				if (options.keySprint.isDown()) {
-					flags |= 4;
-				}
-
-				if (options.keyAttack.isDown()) {
-					flags |= 8;
-				}
-
-				if (options.keyUse.isDown()) {
-					flags |= 16;
-				}
-			}
+			float forwardImpulse = hasOpenScreen ? 0.0F : collectForwardImpulse(options);
+			float strafeImpulse = hasOpenScreen ? 0.0F : collectStrafeImpulse(options);
+			int flags = hasOpenScreen ? 0 : collectHoldFlags(options);
 
 			boolean controllingPlayer = (targetId >= 0 && cameraEntity instanceof Player && cameraEntity != client.player);
 			if (controllingPlayer) {
@@ -345,16 +315,83 @@ public class EntityControlClient implements ClientModInitializer {
 			while (options.keyUse.consumeClick()) {
 			}
 
+			lastSentCtrlFwd = forwardImpulse;
+			lastSentCtrlStrafe = strafeImpulse;
+			lastSentCtrlFlags = flags & 31;
 			ClientPlayNetworking.send(new InputPayload(forwardImpulse, strafeImpulse, client.player.getYRot(), client.player.getXRot(), flags));
 		}
 	}
 
-	static void endTick(Minecraft client) {
-		while (OPEN_MENU.consumeClick()) {
-			if (client.player != null && client.getConnection() != null && !isVictimInputLocked() && !isInFlashbackReplay()) {
-				ClientPlayNetworking.send(OpenMenuPayload.INSTANCE);
-			}
+	private static float collectForwardImpulse(Options options) {
+		float forward = 0.0F;
+		if (options.keyUp.isDown()) {
+			forward++;
 		}
+		if (options.keyDown.isDown()) {
+			forward--;
+		}
+		return forward;
+	}
+
+	private static float collectStrafeImpulse(Options options) {
+		float strafe = 0.0F;
+		if (options.keyLeft.isDown()) {
+			strafe++;
+		}
+		if (options.keyRight.isDown()) {
+			strafe--;
+		}
+		return strafe;
+	}
+
+	private static int collectHoldFlags(Options options) {
+		int flags = 0;
+		if (options.keyJump.isDown()) {
+			flags |= 1;
+		}
+		if (options.keyShift.isDown()) {
+			flags |= 2;
+		}
+		if (options.keySprint.isDown()) {
+			flags |= 4;
+		}
+		if (options.keyAttack.isDown()) {
+			flags |= 8;
+		}
+		if (options.keyUse.isDown()) {
+			flags |= 16;
+		}
+		return flags;
+	}
+
+	/**
+	 * Flushes movement/action input mid-tick so initial presses reach the server without waiting up to 50ms.
+	 */
+	public static void flushControllerInputOnEvent() {
+		if (!isControlling()) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.level == null || client.getConnection() == null || client.gui.screen() != null) {
+			return;
+		}
+		Entity cameraEntity = client.getCameraEntity();
+		if (cameraEntity == null || cameraEntity == client.player || cameraEntity.isRemoved() || cameraEntity.level() != client.level) {
+			return;
+		}
+		Options options = client.options;
+		float fwd = collectForwardImpulse(options);
+		float strafe = collectStrafeImpulse(options);
+		int holdFlags = collectHoldFlags(options);
+		if (fwd != lastSentCtrlFwd || strafe != lastSentCtrlStrafe || holdFlags != lastSentCtrlFlags) {
+			lastSentCtrlFwd = fwd;
+			lastSentCtrlStrafe = strafe;
+			lastSentCtrlFlags = holdFlags;
+			ClientPlayNetworking.send(new InputPayload(fwd, strafe, client.player.getYRot(), client.player.getXRot(), holdFlags));
+		}
+	}
+
+	static void endTick(Minecraft client) {
 		if (isVictimInputLocked() && hasVictimLook && client.player != null) {
 			client.player.yRotO = currentSmoothedYaw;
 			client.player.xRotO = currentSmoothedPitch;

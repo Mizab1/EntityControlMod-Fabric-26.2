@@ -17,6 +17,11 @@ public class MouseHandlerMixin {
         }
     }
 
+    @Inject(method = "onButton", at = @At("TAIL"))
+    private void entityControl$flushControllerMouseInput(long handle, MouseButtonInfo rawButtonInfo, int action, CallbackInfo ci) {
+        EntityControlClient.flushControllerInputOnEvent();
+    }
+
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void entityControl$cancelMouseScroll(long handle, double xoffset, double yoffset, CallbackInfo ci) {
         if (EntityControlClient.isVictimInputLocked()) {

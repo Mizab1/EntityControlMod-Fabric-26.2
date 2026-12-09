@@ -1,5 +1,6 @@
 package me.mizab.entitycontrol.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import me.mizab.entitycontrol.EntityControl;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,5 +27,13 @@ public abstract class ServerEntityMixin {
 			return ItemStack.EMPTY;
 		}
 		return livingEntity.getItemBySlot(slot);
+	}
+
+	@ModifyExpressionValue(
+			method = "sendChanges",
+			at = @At(value = "FIELD", target = "Lnet/minecraft/server/level/ServerEntity;updateInterval:I")
+	)
+	private int entityControl$syncControlledTargetEveryTick(int original) {
+		return EntityControl.isTargetEntity(this.entity) ? 1 : original;
 	}
 }

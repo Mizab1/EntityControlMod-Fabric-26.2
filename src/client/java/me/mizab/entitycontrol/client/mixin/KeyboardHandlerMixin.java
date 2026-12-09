@@ -18,6 +18,11 @@ public class KeyboardHandlerMixin {
         }
     }
 
+    @Inject(method = "keyPress", at = @At("TAIL"))
+    private void entityControl$flushControllerKeyInput(long handle, int action, KeyEvent event, CallbackInfo ci) {
+        EntityControlClient.flushControllerInputOnEvent();
+    }
+
     @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
     private void entityControl$cancelCharTyped(long handle, CharacterEvent event, CallbackInfo ci) {
         if (EntityControlClient.isVictimInputLocked()) {
