@@ -433,6 +433,10 @@ public class EntityControl implements ModInitializer {
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 
+			if (player != null) {
+				player.closeContainer();
+			}
+
 			if (session.savedControllerInventory != null) {
 				if (targetEntity instanceof ServerPlayer victimPlayer && player != null) {
 					copyInventory(player.getInventory(), victimPlayer.getInventory());
@@ -447,7 +451,6 @@ public class EntityControl implements ModInitializer {
 
 			removeBody(server, session);
 			if (player != null) {
-				player.closeContainer();
 				player.removeAllEffects();
 				player.removeTag("controller");
 				if(targetEntity != null) targetEntity.removeTag("victim");
@@ -750,7 +753,9 @@ public class EntityControl implements ModInitializer {
 			ServerPlayer controllerPlayer = player(server, session.controller);
 			if (controllerPlayer == null) {
 				end(server, session.controller, null, null);
-			} else if (find(server, session.target) instanceof LivingEntity targetEntity && targetEntity.isAlive()) {
+			} else if (find(server, session.target) instanceof LivingEntity targetEntity
+					&& targetEntity.isAlive()
+					&& !(targetEntity instanceof ServerPlayer targetServerPlayer && targetServerPlayer.wonGame)) {
 				if (controllerPlayer.getCamera() != targetEntity || controllerPlayer.level() != targetEntity.level()) {
 					if (controllerPlayer.level() != targetEntity.level()) {
 						controllerPlayer.setCamera(null);
