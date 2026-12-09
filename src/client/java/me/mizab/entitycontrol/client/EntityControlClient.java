@@ -100,6 +100,9 @@ public class EntityControlClient implements ClientModInitializer {
 		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			int previousTargetId = targetId;
 			targetId = payload.targetId();
 			rotatable = payload.rotatable();
@@ -142,6 +145,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(HungerPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			victimFoodLevel = payload.foodLevel();
 			victimSaturation = payload.saturation();
 			Minecraft client = Minecraft.getInstance();
@@ -151,6 +157,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			isVictimPossessed = payload.possessed();
 			if (!payload.possessed()) {
 				hasVictimLook = false;
@@ -172,6 +181,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(ControllerResyncPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			clientResyncSeq = payload.resyncSeq();
 			Minecraft client = Minecraft.getInstance();
 			if (client.level == null) {
@@ -193,6 +205,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedPosPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			possessedStateFlags = payload.stateFlags();
 			Minecraft client = Minecraft.getInstance();
 			if (!isVictimPossessed || client.player == null) {
@@ -232,6 +247,9 @@ public class EntityControlClient implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			victimTargetYaw = payload.yaw();
 			victimTargetPitch = payload.pitch();
 			if (!hasVictimLook) {
@@ -262,6 +280,9 @@ public class EntityControlClient implements ClientModInitializer {
 			targetEntities = Set.copyOf(payload.targetUuids());
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedInputPayload.TYPE, (payload, context) -> {
+			if (isInFlashbackReplay()) {
+				return;
+			}
 			possessedFwd = payload.fwd();
 			possessedStrafe = payload.strafe();
 			possessedInputFlags = payload.flags();
@@ -271,7 +292,7 @@ public class EntityControlClient implements ClientModInitializer {
 				VanillaHudElements.MISC_OVERLAYS,
 				EntityControl.id("possessed_vignette"),
 				(extractor, deltaTracker) -> {
-					if (!isVictimPossessed) {
+					if (!isVictimInputLocked()) {
 						return;
 					}
 
