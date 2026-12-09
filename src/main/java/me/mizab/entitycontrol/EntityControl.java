@@ -422,14 +422,21 @@ public class EntityControl implements ModInitializer {
 			broadcastControllers(server);
 			ServerPlayer player = knownPlayer != null ? knownPlayer : player(server, controllerUuid);
 			Entity targetEntity = find(server, session.target);
+			if (targetEntity == null) {
+				targetEntity = player(server, session.target);
+			}
 			if (targetEntity instanceof Mob mobTarget) {
 				mobTarget.setNoAi(session.wasNoAi);
 			}
 
 			if (targetEntity instanceof ServerPlayer victimPlayer) {
-				Drive.abortBreaking((ServerLevel) victimPlayer.level(), victimPlayer, session);
-				ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
-				ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
+				if (victimPlayer.level() instanceof ServerLevel victimLevel) {
+					Drive.abortBreaking(victimLevel, victimPlayer, session);
+				}
+				if (victimPlayer.connection != null) {
+					ServerPlayNetworking.send(victimPlayer, new PossessedInputPayload(0.0F, 0.0F, 0));
+					ServerPlayNetworking.send(victimPlayer, new PossessedPayload(false));
+				}
 				victimPlayer.sendSystemMessage(Component.literal("You regain control of your body."));
 			}
 

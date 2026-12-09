@@ -23,6 +23,7 @@ import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.WinScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -701,7 +702,8 @@ public class EntityControlClient implements ClientModInitializer {
 
 		if (screen instanceof DeathScreen
 				|| screen instanceof DisconnectedScreen
-				|| screen instanceof LevelLoadingScreen) {
+				|| screen instanceof LevelLoadingScreen
+				|| screen instanceof WinScreen) {
 			return false;
 		}
 
