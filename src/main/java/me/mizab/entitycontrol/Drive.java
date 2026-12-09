@@ -232,11 +232,15 @@ final class Drive {
         if (session.breakCd > 0) {
             session.breakCd--;
         }
+        if (session.miningSwingCd > 0) {
+            session.miningSwingCd--;
+        }
 
         if (!session.attack() || player.isUsingItem()) {
             abortBreaking(level, player, session);
             if (!session.attack()) {
                 session.breakCd = 0;
+                session.miningSwingCd = 0;
             }
             return;
         }
@@ -251,23 +255,8 @@ final class Drive {
         }
 
         LivingEntity victim = pick(level, player, controller, entityReach);
-        if (victim != null) {
+        if (victim != null || blockHit.getType() != HitResult.Type.BLOCK) {
             abortBreaking(level, player, session);
-            if (session.attackCd <= 0) {
-                player.swing(InteractionHand.MAIN_HAND);
-                player.attack(victim);
-                syncPlayerInventory(player, controller, session);
-                session.attackCd = 8;
-            }
-            return;
-        }
-
-        if (blockHit.getType() != HitResult.Type.BLOCK) {
-            abortBreaking(level, player, session);
-            if (session.attackCd <= 0) {
-                player.swing(InteractionHand.MAIN_HAND);
-                session.attackCd = 8;
-            }
             return;
         }
 
@@ -290,8 +279,8 @@ final class Drive {
                     level.getMaxY(),
                     0
             );
-            player.swing(InteractionHand.MAIN_HAND);
-            session.attackCd = 5;
+            player.swing(InteractionHand.MAIN_HAND, true);
+            session.miningSwingCd = 5;
             if (level.getBlockState(targetPos).isAir()) {
                 session.breakCd = 5;
                 syncPlayerInventory(player, controller, session);
@@ -302,9 +291,9 @@ final class Drive {
             return;
         }
 
-        if (session.attackCd <= 0) {
-            player.swing(InteractionHand.MAIN_HAND);
-            session.attackCd = 5;
+        if (session.miningSwingCd <= 0) {
+            player.swing(InteractionHand.MAIN_HAND, true);
+            session.miningSwingCd = 5;
         }
 
         session.breakingProgress += state.getDestroyProgress(player, level, targetPos);

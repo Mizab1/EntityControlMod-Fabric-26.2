@@ -10,6 +10,7 @@
       "LivingEntityMixin",
       "PlayerMixin",
       "ServerEntityMixin",
+      "ServerGamePacketListenerImplMixin",
       "ServerPlayerMixin"
 	],
 	"injectors": {

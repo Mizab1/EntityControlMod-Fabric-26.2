@@ -4,14 +4,17 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
       "CameraMixin",
+      "ClientPacketListenerMixin",
       "HudMixin",
       "InterpolationHandlerMixin",
       "InventoryScreenMixin",
       "KeyboardInputMixin",
+      "LocalPlayerMixin",
       "MinecraftMixin",
       "GuiMixin",
       "KeyboardHandlerMixin",
-      "MouseHandlerMixin"
+      "MouseHandlerMixin",
+      "RemotePlayerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

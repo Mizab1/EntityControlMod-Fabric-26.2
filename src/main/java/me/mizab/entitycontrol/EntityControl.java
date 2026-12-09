@@ -26,6 +26,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
@@ -36,23 +37,30 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,7 +76,10 @@ public class EntityControl implements ModInitializer {
 
 	public static void copyInventory(Inventory from, Inventory to) {
 		for (int i = 0; i < from.getContainerSize() && i < to.getContainerSize(); i++) {
-			to.setItem(i, from.getItem(i).copy());
+			ItemStack src = from.getItem(i);
+			if (!ItemStack.matches(src, to.getItem(i))) {
+				to.setItem(i, src.copy());
+			}
 		}
 	}
 
@@ -95,15 +106,21 @@ public class EntityControl implements ModInitializer {
 	public void onInitialize() {
 		PayloadTypeRegistry.serverboundPlay().register(InputPayload.TYPE, InputPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(OpenMenuPayload.TYPE, OpenMenuPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ControllerMovePayload.TYPE, ControllerMovePayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ControllerAttackPayload.TYPE, ControllerAttackPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HungerPayload.TYPE, HungerPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedPayload.TYPE, PossessedPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedLookPayload.TYPE, PossessedLookPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PossessedInputPayload.TYPE, PossessedInputPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PossessedPosPayload.TYPE, PossessedPosPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ControllerResyncPayload.TYPE, ControllerResyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ControllingPlayersPayload.TYPE, ControllingPlayersPayload.CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(InputPayload.TYPE, (payload, context) -> onInput(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(OpenMenuPayload.TYPE, (payload, context) -> openMenu(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(ControllerMovePayload.TYPE, (payload, context) -> onControllerMove(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(ControllerAttackPayload.TYPE, (payload, context) -> onControllerAttack(context.player(), payload));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 		ServerTickEvents.END_SERVER_TICK.register(this::tick);
@@ -311,6 +328,14 @@ public class EntityControl implements ModInitializer {
 			mobTarget.setNoAi(true);
 		}
 
+		if (livingTarget.isPassenger()) {
+			livingTarget.stopRiding();
+		}
+		if (livingTarget instanceof ServerPlayer targetPlayer && targetPlayer.isSleeping()) {
+			targetPlayer.stopSleepInBed(true, true);
+		}
+		livingTarget.setDeltaMovement(Vec3.ZERO);
+
 		SESSIONS.put(player.getUUID(), session);
 		broadcastControllers(server);
 		spawnBody(server, bodyLevel, player, session);
@@ -458,8 +483,8 @@ public class EntityControl implements ModInitializer {
 				&& Float.isFinite(input.pitch())) {
 			session.fwd = Math.max(-1.0F, Math.min(1.0F, input.fwd()));
 			session.strafe = Math.max(-1.0F, Math.min(1.0F, input.strafe()));
-			session.yaw = input.yaw();
-			session.pitch = Math.max(-90.0F, Math.min(90.0F, input.pitch()));
+			session.yaw = Mth.wrapDegrees(input.yaw());
+			session.pitch = Math.max(-90.0F, Math.min(90.0F, Mth.wrapDegrees(input.pitch())));
 			session.flags = input.flags();
 
 			MinecraftServer server = player.level().getServer();
@@ -473,6 +498,242 @@ public class EntityControl implements ModInitializer {
 				openInventory(player, livingEntity);
 			}
 		}
+	}
+
+	/**
+	 * Applies controller-simulated movement to the possessed ServerPlayer after validating displacement and resync sequence.
+	 */
+	static void onControllerMove(ServerPlayer controller, ControllerMovePayload payload) {
+		Session session = SESSIONS.get(controller.getUUID());
+		if (session == null
+				|| !Double.isFinite(payload.x())
+				|| !Double.isFinite(payload.y())
+				|| !Double.isFinite(payload.z())
+				|| !Float.isFinite(payload.vx())
+				|| !Float.isFinite(payload.vy())
+				|| !Float.isFinite(payload.vz())
+				|| !Float.isFinite(payload.yaw())
+				|| !Float.isFinite(payload.pitch())) {
+			return;
+		}
+		if (payload.resyncSeq() != session.resyncSeq) {
+			return;
+		}
+
+		MinecraftServer server = controller.level().getServer();
+		if (!(find(server, session.target) instanceof ServerPlayer victimPlayer) || !victimPlayer.isAlive()) {
+			return;
+		}
+		if (victimPlayer.level() != controller.level()) {
+			sendControllerResync(controller, session, victimPlayer, true);
+			return;
+		}
+
+		if (victimPlayer.isPassenger()) {
+			victimPlayer.stopRiding();
+		}
+		if (victimPlayer.isSleeping()) {
+			victimPlayer.stopSleepInBed(true, true);
+		}
+
+		double prevX = victimPlayer.getX();
+		double prevY = victimPlayer.getY();
+		double prevZ = victimPlayer.getZ();
+		double dx = payload.x() - prevX;
+		double dy = payload.y() - prevY;
+		double dz = payload.z() - prevZ;
+		double distSq = dx * dx + dy * dy + dz * dz;
+		double maxSq = (victimPlayer.isFallFlying() ? 300.0 : 100.0) + victimPlayer.getDeltaMovement().lengthSqr() * 4.0 + 16.0;
+		if (distSq > maxSq) {
+			sendControllerResync(controller, session, victimPlayer, true);
+			return;
+		}
+
+		int stateFlags = payload.stateFlags();
+		boolean wasOnGround = victimPlayer.onGround();
+		boolean onGround = (stateFlags & ControllerMovePayload.FLAG_ON_GROUND) != 0;
+		boolean horizontalCollision = (stateFlags & ControllerMovePayload.FLAG_HORIZONTAL_COLLISION) != 0;
+		boolean sprinting = (stateFlags & ControllerMovePayload.FLAG_SPRINTING) != 0;
+		boolean shiftKeyDown = (stateFlags & ControllerMovePayload.FLAG_SHIFT_KEY_DOWN) != 0;
+		boolean swimming = (stateFlags & ControllerMovePayload.FLAG_SWIMMING) != 0;
+		boolean fallFlying = (stateFlags & ControllerMovePayload.FLAG_FALL_FLYING) != 0;
+
+		float yaw = Mth.wrapDegrees(payload.yaw());
+		float pitch = Mth.clamp(Mth.wrapDegrees(payload.pitch()), -90.0F, 90.0F);
+		session.yaw = yaw;
+		session.pitch = pitch;
+
+		if (wasOnGround && !onGround && dy > 0.0) {
+			victimPlayer.jumpFromGround();
+		}
+
+		victimPlayer.absSnapTo(payload.x(), payload.y(), payload.z(), yaw, pitch);
+		victimPlayer.setYHeadRot(yaw);
+		victimPlayer.setYBodyRot(yaw);
+		victimPlayer.setDeltaMovement(payload.vx(), payload.vy(), payload.vz());
+		victimPlayer.setSprinting(sprinting);
+		victimPlayer.setShiftKeyDown(shiftKeyDown);
+		victimPlayer.setSwimming(swimming);
+		if (fallFlying && !victimPlayer.isFallFlying()) {
+			victimPlayer.tryToStartFallFlying();
+		} else if (!fallFlying && victimPlayer.isFallFlying()) {
+			victimPlayer.stopFallFlying();
+		}
+
+		if (victimPlayer.connection != null) {
+			victimPlayer.connection.resetPosition();
+		}
+		victimPlayer.resetLastActionTime();
+		((ServerLevel) victimPlayer.level()).getChunkSource().move(victimPlayer);
+
+		Vec3 movement = new Vec3(dx, dy, dz);
+		victimPlayer.setOnGroundWithMovement(onGround, horizontalCollision, movement);
+		victimPlayer.doCheckFallDamage(dx, dy, dz, onGround);
+		if (dy > 0.0) {
+			victimPlayer.resetFallDistance();
+		}
+		victimPlayer.checkMovementStatistics(dx, dy, dz);
+
+		if (ServerPlayNetworking.canSend(victimPlayer, PossessedPosPayload.TYPE)) {
+			int victimFlags = isInsideConfusionPortal(victimPlayer)
+					? (stateFlags | ControllerMovePayload.FLAG_IN_PORTAL)
+					: stateFlags;
+			ServerPlayNetworking.send(victimPlayer, new PossessedPosPayload(
+					payload.x(), payload.y(), payload.z(),
+					payload.vx(), payload.vy(), payload.vz(),
+					victimFlags
+			));
+		}
+	}
+
+	static void onControllerAttack(ServerPlayer controller, ControllerAttackPayload payload) {
+		Session session = SESSIONS.get(controller.getUUID());
+		if (session == null) {
+			return;
+		}
+		MinecraftServer server = controller.level().getServer();
+		if (server == null) {
+			return;
+		}
+		Entity targetEntity = find(server, session.target);
+		if (!(targetEntity instanceof ServerPlayer victimPlayer) || !victimPlayer.isAlive() || victimPlayer.isSpectator()) {
+			return;
+		}
+		if (victimPlayer.isUsingItem()) {
+			return;
+		}
+
+		ItemStack mainHand = victimPlayer.getMainHandItem();
+		ServerLevel level = (ServerLevel) victimPlayer.level();
+		if (!mainHand.isItemEnabled(level.enabledFeatures())
+				|| victimPlayer.cannotAttackWithItem(mainHand, 5)
+				|| mainHand.has(DataComponents.PIERCING_WEAPON)) {
+			return;
+		}
+
+		victimPlayer.resetLastActionTime();
+		if (payload.entityId() < 0) {
+			victimPlayer.swing(InteractionHand.MAIN_HAND, true);
+			victimPlayer.resetAttackStrengthTicker();
+			return;
+		}
+
+		Entity attackTarget = level.getEntityOrPart(payload.entityId());
+		if (attackTarget == null
+				|| !attackTarget.isAlive()
+				|| attackTarget.isSpectator()
+				|| attackTarget == controller
+				|| attackTarget == victimPlayer
+				|| attackTarget instanceof Mannequin
+				|| attackTarget instanceof ItemEntity
+				|| attackTarget instanceof ExperienceOrb
+				|| (attackTarget instanceof AbstractArrow arrow && !arrow.isAttackable())
+				|| !level.getWorldBorder().isWithinBounds(attackTarget.blockPosition())) {
+			return;
+		}
+
+		if (!victimPlayer.isWithinAttackRange(mainHand, attackTarget.getBoundingBox(), 3.0)) {
+			return;
+		}
+
+		victimPlayer.attack(attackTarget);
+		victimPlayer.swing(InteractionHand.MAIN_HAND, true);
+		Drive.syncPlayerInventory(victimPlayer, controller, session);
+	}
+
+	private static Session findSessionByTarget(UUID targetUuid) {
+		for (Session session : SESSIONS.values()) {
+			if (session.target.equals(targetUuid)) {
+				return session;
+			}
+		}
+		return null;
+	}
+
+	private static void sendControllerResync(ServerPlayer controller, Session session, ServerPlayer victimPlayer, boolean teleport) {
+		session.resyncSeq++;
+		Vec3 vel = victimPlayer.getDeltaMovement();
+		if (ServerPlayNetworking.canSend(controller, ControllerResyncPayload.TYPE)) {
+			ServerPlayNetworking.send(controller, new ControllerResyncPayload(
+					victimPlayer.getX(), victimPlayer.getY(), victimPlayer.getZ(),
+					vel.x, vel.y, vel.z,
+					teleport,
+					session.resyncSeq
+			));
+		}
+	}
+
+	public static void onVictimTeleported(ServerPlayer victimPlayer) {
+		Session session = findSessionByTarget(victimPlayer.getUUID());
+		if (session == null) {
+			return;
+		}
+		MinecraftServer server = victimPlayer.level().getServer();
+		ServerPlayer controller = player(server, session.controller);
+		if (controller != null) {
+			sendControllerResync(controller, session, victimPlayer, true);
+		}
+		if (ServerPlayNetworking.canSend(victimPlayer, PossessedPosPayload.TYPE)) {
+			Vec3 vel = victimPlayer.getDeltaMovement();
+			int flags = encodeVictimFlags(victimPlayer);
+			ServerPlayNetworking.send(victimPlayer, new PossessedPosPayload(
+					victimPlayer.getX(), victimPlayer.getY(), victimPlayer.getZ(),
+					(float) vel.x, (float) vel.y, (float) vel.z,
+					flags
+			));
+		}
+	}
+
+	public static void onVictimMotion(ServerPlayer victimPlayer) {
+		Session session = findSessionByTarget(victimPlayer.getUUID());
+		if (session == null) {
+			return;
+		}
+		MinecraftServer server = victimPlayer.level().getServer();
+		ServerPlayer controller = player(server, session.controller);
+		if (controller != null) {
+			sendControllerResync(controller, session, victimPlayer, false);
+		}
+	}
+
+	private static boolean isInsideConfusionPortal(ServerPlayer player) {
+		if (player.isOnPortalCooldown()) {
+			return false;
+		}
+		return player.level().getBlockStates(player.getBoundingBox().deflate(1.0E-3))
+				.anyMatch(state -> state.getBlock() instanceof Portal portal && portal.getLocalTransition() == Portal.Transition.CONFUSION);
+	}
+
+	private static int encodeVictimFlags(ServerPlayer victim) {
+		int flags = 0;
+		if (victim.onGround()) flags |= ControllerMovePayload.FLAG_ON_GROUND;
+		if (victim.horizontalCollision) flags |= ControllerMovePayload.FLAG_HORIZONTAL_COLLISION;
+		if (victim.isSprinting()) flags |= ControllerMovePayload.FLAG_SPRINTING;
+		if (victim.isShiftKeyDown()) flags |= ControllerMovePayload.FLAG_SHIFT_KEY_DOWN;
+		if (victim.isSwimming()) flags |= ControllerMovePayload.FLAG_SWIMMING;
+		if (victim.isFallFlying()) flags |= ControllerMovePayload.FLAG_FALL_FLYING;
+		if (isInsideConfusionPortal(victim)) flags |= ControllerMovePayload.FLAG_IN_PORTAL;
+		return flags;
 	}
 
 	static void openInventory(ServerPlayer player, LivingEntity targetEntity) {
@@ -500,6 +761,9 @@ public class EntityControl implements ModInitializer {
 				} else if (session.pendingCameraSync && controllerPlayer.connection != null && controllerPlayer.connection.hasClientLoaded()) {
 					controllerPlayer.connection.send(new ClientboundSetCameraPacket(targetEntity));
 					ServerPlayNetworking.send(controllerPlayer, new StatePayload(targetEntity.getId(), true));
+					if (targetEntity instanceof ServerPlayer victimPlayer) {
+						sendControllerResync(controllerPlayer, session, victimPlayer, true);
+					}
 					session.pendingCameraSync = false;
 				}
 
@@ -550,19 +814,20 @@ public class EntityControl implements ModInitializer {
 					Drive.drive(targetLevel, targetEntity, session);
 				}
 
-				if (session.attackCd > 0) {
-					session.attackCd--;
-				}
-
 				if (session.useCd > 0) {
 					session.useCd--;
 				}
 
 				if (targetEntity instanceof ServerPlayer victimPlayer) {
 					Drive.tickPlayerAttack(targetLevel, victimPlayer, controllerPlayer, session);
-				} else if (session.attack() && session.attackCd <= 0) {
-					Drive.attack(targetLevel, targetEntity, controllerPlayer, session);
-					session.attackCd = 8;
+				} else {
+					if (session.attackCd > 0) {
+						session.attackCd--;
+					}
+					if (session.attack() && session.attackCd <= 0) {
+						Drive.attack(targetLevel, targetEntity, controllerPlayer, session);
+						session.attackCd = 8;
+					}
 				}
 
 				if (session.use()) {

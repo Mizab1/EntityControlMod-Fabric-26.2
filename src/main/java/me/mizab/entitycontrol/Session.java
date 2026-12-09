@@ -41,9 +41,11 @@ public final class Session {
     public int lastSentVictimInputFlags = -1;
     public int lastVictimSelectedSlot = -1;
     public boolean pendingCameraSync = false;
+    public int resyncSeq = 0;
     public BlockPos breakingPos = null;
     public float breakingProgress = 0.0F;
     public int breakCd = 0;
+    public int miningSwingCd = 0;
     public Collection<MobEffectInstance> appliedEffects = new ArrayList<>();
 
     public Session(UUID controller, UUID target, ResourceKey<Level> bodyDim, double bodyX, double bodyY, double bodyZ, float bodyYaw, float bodyPitch) {

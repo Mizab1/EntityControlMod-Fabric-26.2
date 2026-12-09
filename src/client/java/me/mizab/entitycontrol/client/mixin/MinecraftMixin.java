@@ -13,6 +13,7 @@ public abstract class MinecraftMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void entityControl$suppressControllerAttack(CallbackInfoReturnable<Boolean> cir) {
         if (EntityControlClient.isControlling()) {
+            EntityControlClient.handleControllerStartAttack();
             cir.setReturnValue(false);
         }
     }

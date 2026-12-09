@@ -8,11 +8,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerEntity.class)
 public abstract class ServerEntityMixin {
@@ -35,5 +38,15 @@ public abstract class ServerEntityMixin {
 	)
 	private int entityControl$syncControlledTargetEveryTick(int original) {
 		return EntityControl.isTargetEntity(this.entity) ? 1 : original;
+	}
+
+	@Inject(
+			method = "sendChanges",
+			at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/Entity;hurtMarked:Z", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER)
+	)
+	private void entityControl$forwardVictimKnockback(CallbackInfo ci) {
+		if (this.entity instanceof ServerPlayer victimPlayer && EntityControl.isTarget(victimPlayer.getUUID())) {
+			EntityControl.onVictimMotion(victimPlayer);
+		}
 	}
 }

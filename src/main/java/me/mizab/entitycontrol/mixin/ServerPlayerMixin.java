@@ -1,14 +1,18 @@
 package me.mizab.entitycontrol.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.mojang.datafixers.util.Either;
 import java.util.OptionalInt;
 import me.mizab.entitycontrol.EntityControl;
 import me.mizab.entitycontrol.Session;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Unit;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -63,6 +67,22 @@ public abstract class ServerPlayerMixin {
             } finally {
                 EntityControl.menuRedirectController = controller;
             }
+        }
+    }
+
+    @Inject(method = "startRiding(Lnet/minecraft/world/entity/Entity;ZZ)Z", at = @At("HEAD"), cancellable = true)
+    private void entityControl$blockPossessedRiding(Entity entity, boolean force, boolean sendEventAndTriggers, CallbackInfoReturnable<Boolean> cir) {
+        ServerPlayer player = (ServerPlayer) (Object) this;
+        if (EntityControl.isTarget(player.getUUID())) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "startSleepInBed", at = @At("HEAD"), cancellable = true)
+    private void entityControl$blockPossessedSleeping(BlockPos pos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
+        ServerPlayer player = (ServerPlayer) (Object) this;
+        if (EntityControl.isTarget(player.getUUID())) {
+            cir.setReturnValue(Either.left(Player.BedSleepingProblem.OTHER_PROBLEM));
         }
     }
 }

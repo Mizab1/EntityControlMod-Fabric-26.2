@@ -24,14 +24,29 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.AttackRange;
+import net.minecraft.world.level.block.Portal;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public class EntityControlClient implements ClientModInitializer {
 	public static volatile boolean isVictimPossessed = false;
@@ -41,6 +56,8 @@ public class EntityControlClient implements ClientModInitializer {
 	public static volatile float possessedFwd = 0.0F;
 	public static volatile float possessedStrafe = 0.0F;
 	public static volatile int possessedInputFlags = 0;
+	public static volatile int possessedStateFlags = 0;
+	private static volatile int clientResyncSeq = 0;
 	public static float currentSmoothedYaw;
 	public static float currentSmoothedPitch;
 	private static long lastSmoothTime = 0L;
@@ -56,6 +73,10 @@ public class EntityControlClient implements ClientModInitializer {
 	private static float lastSentCtrlFwd = Float.NaN;
 	private static float lastSentCtrlStrafe = Float.NaN;
 	private static int lastSentCtrlFlags = -1;
+	private static int pendingLocalAttackSwings = 0;
+	private static long localAttackSwingExpiryMs = 0L;
+	private static ClientLevel lastControllerLevel = null;
+	private static boolean waitPortalExitAfterDimChange = false;
 	private static final boolean FLASHBACK_LOADED = FabricLoader.getInstance().isModLoaded("flashback");
 	static KeyMapping EXIT;
 
@@ -78,17 +99,40 @@ public class EntityControlClient implements ClientModInitializer {
 		EntityControl.clientPossessedCheck = () -> isVictimPossessed;
 		EXIT = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.entity_control.exit", 88, Category.MISC));
 		ClientPlayNetworking.registerGlobalReceiver(StatePayload.TYPE, (payload, context) -> {
+			int previousTargetId = targetId;
 			targetId = payload.targetId();
 			rotatable = payload.rotatable();
 			initRot = targetId >= 0;
-			if (targetId < 0) {
+			if (targetId < 0 || targetId != previousTargetId) {
+				clientResyncSeq = 0;
+			}
+			Minecraft client = Minecraft.getInstance();
+			if (targetId >= 0) {
+				if (client.level != null && client.level.getEntity(targetId) instanceof Entity target) {
+					if (target instanceof RemotePlayer victim) {
+						if (victim.getInterpolation().hasActiveInterpolation()) {
+							victim.getInterpolation().cancel();
+						}
+						victim.setDeltaMovement(Vec3.ZERO);
+					}
+					syncControllerLookFromTarget(target);
+				}
+			} else {
 				victimFoodLevel = 20;
 				victimSaturation = 5.0f;
 				lastSentCtrlFwd = Float.NaN;
 				lastSentCtrlStrafe = Float.NaN;
 				lastSentCtrlFlags = -1;
-				Minecraft client = Minecraft.getInstance();
+				pendingLocalAttackSwings = 0;
+				localAttackSwingExpiryMs = 0L;
+				lastControllerLevel = null;
+				waitPortalExitAfterDimChange = false;
+				if (client.getCameraEntity() instanceof RemotePlayer victim) {
+					victim.noPhysics = true;
+				}
 				if (client.player != null) {
+					client.player.portalEffectIntensity = 0.0F;
+					client.player.oPortalEffectIntensity = 0.0F;
 					client.player.xBob = client.player.getXRot();
 					client.player.xBobO = client.player.getXRot();
 					client.player.yBob = client.player.getYRot();
@@ -113,6 +157,77 @@ public class EntityControlClient implements ClientModInitializer {
 				possessedFwd = 0.0F;
 				possessedStrafe = 0.0F;
 				possessedInputFlags = 0;
+				possessedStateFlags = 0;
+				Minecraft client = Minecraft.getInstance();
+				if (client.player != null) {
+					if (client.player.getInterpolation().hasActiveInterpolation()) {
+						client.player.getInterpolation().cancel();
+					}
+					client.player.xBob = client.player.getXRot();
+					client.player.xBobO = client.player.getXRot();
+					client.player.yBob = client.player.getYRot();
+					client.player.yBobO = client.player.getYRot();
+				}
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ControllerResyncPayload.TYPE, (payload, context) -> {
+			clientResyncSeq = payload.resyncSeq();
+			Minecraft client = Minecraft.getInstance();
+			if (client.level == null) {
+				return;
+			}
+			Entity cameraEntity = client.getCameraEntity();
+			if (!(cameraEntity instanceof RemotePlayer victim)) {
+				return;
+			}
+			if (victim.getInterpolation().hasActiveInterpolation()) {
+				victim.getInterpolation().cancel();
+			}
+			if (payload.teleport()) {
+				victim.absSnapTo(payload.x(), payload.y(), payload.z(), victim.getYRot(), victim.getXRot());
+				victim.setDeltaMovement(payload.vx(), payload.vy(), payload.vz());
+				victim.setOldPosAndRot();
+			} else {
+				victim.setDeltaMovement(payload.vx(), payload.vy(), payload.vz());
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PossessedPosPayload.TYPE, (payload, context) -> {
+			possessedStateFlags = payload.stateFlags();
+			Minecraft client = Minecraft.getInstance();
+			if (!isVictimPossessed || client.player == null) {
+				return;
+			}
+			LocalPlayer player = client.player;
+			int flags = payload.stateFlags();
+			boolean onGround = (flags & ControllerMovePayload.FLAG_ON_GROUND) != 0;
+			boolean sprinting = (flags & ControllerMovePayload.FLAG_SPRINTING) != 0;
+			boolean shiftDown = (flags & ControllerMovePayload.FLAG_SHIFT_KEY_DOWN) != 0;
+			boolean swimming = (flags & ControllerMovePayload.FLAG_SWIMMING) != 0;
+			boolean fallFlying = (flags & ControllerMovePayload.FLAG_FALL_FLYING) != 0;
+
+			if (player.position().distanceToSqr(payload.x(), payload.y(), payload.z()) > 64.0) {
+				if (player.getInterpolation().hasActiveInterpolation()) {
+					player.getInterpolation().cancel();
+				}
+				player.setPos(payload.x(), payload.y(), payload.z());
+				player.setOldPosAndRot();
+			} else {
+				player.getInterpolation().interpolateTo(
+						new Vec3(payload.x(), payload.y(), payload.z()),
+						player.getYRot(),
+						player.getXRot()
+				);
+			}
+
+			player.setDeltaMovement(payload.vx(), payload.vy(), payload.vz());
+			player.setOnGround(onGround);
+			player.setSprinting(sprinting);
+			player.setShiftKeyDown(shiftDown);
+			player.setSwimming(swimming);
+			if (fallFlying && !player.isFallFlying()) {
+				player.tryToStartFallFlying();
+			} else if (!fallFlying && player.isFallFlying()) {
+				player.stopFallFlying();
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedLookPayload.TYPE, (payload, context) -> {
@@ -134,6 +249,10 @@ public class EntityControlClient implements ClientModInitializer {
 					client.player.yHeadRotO = currentSmoothedYaw;
 					client.player.setYBodyRot(currentSmoothedYaw);
 					client.player.yBodyRotO = currentSmoothedYaw;
+					client.player.xBob = currentSmoothedPitch;
+					client.player.xBobO = currentSmoothedPitch;
+					client.player.yBob = currentSmoothedYaw;
+					client.player.yBobO = currentSmoothedYaw;
 				}
 			}
 		});
@@ -195,14 +314,17 @@ public class EntityControlClient implements ClientModInitializer {
 
 		float deltaYaw = Mth.wrapDegrees(victimTargetYaw - currentSmoothedYaw);
 		float deltaPitch = victimTargetPitch - currentSmoothedPitch;
+		float factor = dt > 0.0F ? 1.0F - (float) Math.exp(-28.0F * dt) : 0.0F;
 
-		if (Math.abs(deltaYaw) < 0.001F && Math.abs(deltaPitch) < 0.001F) {
-			currentSmoothedYaw = victimTargetYaw;
-			currentSmoothedPitch = victimTargetPitch;
-		} else if (dt > 0.0F) {
-			// Speed 28.0 gives instantaneous response with silky smooth interpolation across any frame rate (60/144/240Hz)
-			float factor = 1.0F - (float) Math.exp(-28.0F * dt);
+		if (Math.abs(deltaYaw) < 0.001F) {
+			currentSmoothedYaw += deltaYaw;
+		} else if (factor > 0.0F) {
 			currentSmoothedYaw += deltaYaw * factor;
+		}
+
+		if (Math.abs(deltaPitch) < 0.001F) {
+			currentSmoothedPitch = victimTargetPitch;
+		} else if (factor > 0.0F) {
 			currentSmoothedPitch += deltaPitch * factor;
 		}
 
@@ -240,6 +362,8 @@ public class EntityControlClient implements ClientModInitializer {
 			possessedFwd = 0.0F;
 			possessedStrafe = 0.0F;
 			possessedInputFlags = 0;
+			possessedStateFlags = 0;
+			clientResyncSeq = 0;
 			lastSentCtrlFwd = Float.NaN;
 			lastSentCtrlStrafe = Float.NaN;
 			lastSentCtrlFlags = -1;
@@ -275,19 +399,7 @@ public class EntityControlClient implements ClientModInitializer {
 				return;
 			}
 
-			if (initRot) {
-				float yaw = cameraEntity.getYRot();
-				float pitch = cameraEntity.getXRot();
-				client.player.setYRot(yaw);
-				client.player.setXRot(pitch);
-				client.player.yRotO = yaw;
-				client.player.xRotO = pitch;
-				client.player.xBob = pitch;
-				client.player.xBobO = pitch;
-				client.player.yBob = yaw;
-				client.player.yBobO = yaw;
-				initRot = false;
-			}
+			syncControllerLookFromTarget(cameraEntity);
 
 			boolean hasOpenScreen = client.gui.screen() != null;
 			float forwardImpulse = hasOpenScreen ? 0.0F : collectForwardImpulse(options);
@@ -303,13 +415,12 @@ public class EntityControlClient implements ClientModInitializer {
 				while (options.keyInventory.consumeClick()) {
 					flags |= 32;
 				}
+				while (options.keyAttack.consumeClick()) {
+				}
 			}
 
 			while (EXIT.consumeClick()) {
 				flags |= 64;
-			}
-
-			while (options.keyAttack.consumeClick()) {
 			}
 
 			while (options.keyUse.consumeClick()) {
@@ -322,7 +433,28 @@ public class EntityControlClient implements ClientModInitializer {
 		}
 	}
 
-	private static float collectForwardImpulse(Options options) {
+	public static void syncControllerLookFromTarget(Entity target) {
+		if (!initRot || target == null) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null) {
+			return;
+		}
+		float yaw = target.getYRot();
+		float pitch = target.getXRot();
+		client.player.setYRot(yaw);
+		client.player.setXRot(pitch);
+		client.player.yRotO = yaw;
+		client.player.xRotO = pitch;
+		client.player.xBob = pitch;
+		client.player.xBobO = pitch;
+		client.player.yBob = yaw;
+		client.player.yBobO = yaw;
+		initRot = false;
+	}
+
+	public static float collectForwardImpulse(Options options) {
 		float forward = 0.0F;
 		if (options.keyUp.isDown()) {
 			forward++;
@@ -333,7 +465,7 @@ public class EntityControlClient implements ClientModInitializer {
 		return forward;
 	}
 
-	private static float collectStrafeImpulse(Options options) {
+	public static float collectStrafeImpulse(Options options) {
 		float strafe = 0.0F;
 		if (options.keyLeft.isDown()) {
 			strafe++;
@@ -417,8 +549,151 @@ public class EntityControlClient implements ClientModInitializer {
 					livingCameraEntity.setYHeadRot(yaw);
 					livingCameraEntity.setYBodyRot(yaw);
 				}
+				if (cameraEntity instanceof RemotePlayer victim && !cameraEntity.isRemoved() && cameraEntity.level() == client.level) {
+					sendControllerMove(victim);
+					if (lastControllerLevel != client.level) {
+						if (lastControllerLevel != null) {
+							client.player.portalEffectIntensity = 0.0F;
+							client.player.oPortalEffectIntensity = 0.0F;
+							waitPortalExitAfterDimChange = true;
+						}
+						lastControllerLevel = client.level;
+					}
+					boolean inPortal = client.level != null && client.level.getBlockStates(victim.getBoundingBox().deflate(1.0E-3))
+							.anyMatch(state -> state.getBlock() instanceof Portal portal && portal.getLocalTransition() == Portal.Transition.CONFUSION);
+					if (!inPortal) {
+						waitPortalExitAfterDimChange = false;
+					}
+					updatePortalEffect(client, client.player, inPortal && !waitPortalExitAfterDimChange);
+				}
 			}
 		}
+	}
+
+	/**
+	 * Drives the vanilla portal overlay intensity and trigger sound on a LocalPlayer when controlled/possessed.
+	 */
+	public static void updatePortalEffect(Minecraft client, LocalPlayer player, boolean inPortal) {
+		player.oPortalEffectIntensity = player.portalEffectIntensity;
+		float delta = 0.0F;
+		if (inPortal) {
+			if (player.portalEffectIntensity == 0.0F) {
+				client.getSoundManager().play(SimpleSoundInstance.forLocalAmbience(
+						SoundEvents.PORTAL_TRIGGER,
+						player.getRandom().nextFloat() * 0.4F + 0.8F,
+						0.25F
+				));
+			}
+			delta = 0.0125F;
+		} else if (player.portalEffectIntensity > 0.0F) {
+			delta = -0.05F;
+		}
+		player.portalEffectIntensity = Mth.clamp(player.portalEffectIntensity + delta, 0.0F, 1.0F);
+	}
+
+	/**
+	 * Performs real-time controller click raycasting, local swing feedback, and vanilla cooldown reset when possessing a player.
+	 */
+	public static void handleControllerStartAttack() {
+		if (!isControlling()) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.level == null || client.getConnection() == null || client.gui.screen() != null) {
+			return;
+		}
+		if (!(client.getCameraEntity() instanceof RemotePlayer victim) || victim.isRemoved() || victim.level() != client.level) {
+			return;
+		}
+		if (victim.isUsingItem() || client.player.isHandsBusy() || client.player.isSpectator()) {
+			return;
+		}
+
+		ItemStack mainHand = client.player.getMainHandItem();
+		if (!mainHand.isItemEnabled(client.level.enabledFeatures())
+				|| client.player.cannotAttackWithItem(mainHand, 0)
+				|| mainHand.get(DataComponents.PIERCING_WEAPON) != null) {
+			return;
+		}
+
+		float yaw = client.player.getYRot();
+		float pitch = Mth.clamp(client.player.getXRot(), -90.0F, 90.0F);
+		victim.setYRot(yaw);
+		victim.setXRot(pitch);
+		victim.setYHeadRot(yaw);
+		victim.setYBodyRot(yaw);
+
+		HitResult hit = client.player.raycastHitResult(1.0F, victim);
+		if (hit instanceof EntityHitResult entityHit) {
+			Entity target = entityHit.getEntity();
+			AttackRange attackRange = mainHand.get(DataComponents.ATTACK_RANGE);
+			if (attackRange != null && !attackRange.isInRange(victim, hit.getLocation())) {
+				triggerLocalAttackSwing(client, victim, -1);
+				return;
+			}
+			int targetIdToSend = (target != client.player && target != victim && !(target instanceof Mannequin))
+					? target.getId()
+					: -1;
+			triggerLocalAttackSwing(client, victim, targetIdToSend);
+			return;
+		}
+
+		if (hit instanceof BlockHitResult blockHit && !client.level.getBlockState(blockHit.getBlockPos()).isAir()) {
+			// Non-air block clicks are driven continuously by InputPayload + Drive.tickPlayerAttack.
+			return;
+		}
+
+		triggerLocalAttackSwing(client, victim, -1);
+	}
+
+	private static void triggerLocalAttackSwing(Minecraft client, RemotePlayer victim, int targetEntityId) {
+		client.player.swing(InteractionHand.MAIN_HAND);
+		victim.swing(InteractionHand.MAIN_HAND);
+		client.player.resetAttackStrengthTicker();
+		if (victim.swingTime == -1) {
+			pendingLocalAttackSwings = Math.min(pendingLocalAttackSwings + 1, 8);
+			localAttackSwingExpiryMs = System.currentTimeMillis() + 500L;
+		}
+		sendControllerMove(victim);
+		ClientPlayNetworking.send(new ControllerAttackPayload(targetEntityId));
+	}
+
+	public static boolean shouldConsumeServerSwingEcho(Entity entity) {
+		if (pendingLocalAttackSwings <= 0 || !isControlling()) {
+			return false;
+		}
+		if (System.currentTimeMillis() > localAttackSwingExpiryMs) {
+			pendingLocalAttackSwings = 0;
+			return false;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.getCameraEntity() != entity) {
+			return false;
+		}
+		pendingLocalAttackSwings--;
+		return true;
+	}
+
+	private static void sendControllerMove(RemotePlayer victim) {
+		Vec3 vel = victim.getDeltaMovement();
+		ClientPlayNetworking.send(new ControllerMovePayload(
+				victim.getX(), victim.getY(), victim.getZ(),
+				(float) vel.x, (float) vel.y, (float) vel.z,
+				victim.getYRot(), Mth.clamp(victim.getXRot(), -90.0F, 90.0F),
+				encodePlayerStateFlags(victim),
+				clientResyncSeq
+		));
+	}
+
+	private static int encodePlayerStateFlags(Player player) {
+		int flags = 0;
+		if (player.onGround()) flags |= ControllerMovePayload.FLAG_ON_GROUND;
+		if (player.horizontalCollision) flags |= ControllerMovePayload.FLAG_HORIZONTAL_COLLISION;
+		if (player.isSprinting()) flags |= ControllerMovePayload.FLAG_SPRINTING;
+		if (player.isShiftKeyDown()) flags |= ControllerMovePayload.FLAG_SHIFT_KEY_DOWN;
+		if (player.isSwimming()) flags |= ControllerMovePayload.FLAG_SWIMMING;
+		if (player.isFallFlying()) flags |= ControllerMovePayload.FLAG_FALL_FLYING;
+		return flags;
 	}
 
 	public static boolean isBlockedScreen(Screen screen) {
