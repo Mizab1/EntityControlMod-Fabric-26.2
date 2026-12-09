@@ -346,9 +346,12 @@ public class EntityControl implements ModInitializer {
 			session.lastSentVictimFwd = 0.0F;
 			session.lastSentVictimStrafe = 0.0F;
 			session.lastSentVictimInputFlags = 0;
-			targetPlayer.getInventory().setSelectedSlot(session.savedControllerSelectedSlot);
-			targetPlayer.connection.send(new ClientboundSetHeldSlotPacket(session.savedControllerSelectedSlot));
-			session.lastVictimSelectedSlot = session.savedControllerSelectedSlot;
+			int victimSlot = targetPlayer.getInventory().getSelectedSlot();
+			player.getInventory().setSelectedSlot(victimSlot);
+			if (player.connection != null) {
+				player.connection.send(new ClientboundSetHeldSlotPacket(victimSlot));
+			}
+			session.lastVictimSelectedSlot = victimSlot;
 			targetPlayer.sendSystemMessage(Component.literal("Someone is taking control of your body..."));
 		}
 
@@ -519,7 +522,9 @@ public class EntityControl implements ModInitializer {
 					int controllerSlot = controllerPlayer.getInventory().getSelectedSlot();
 					if (session.lastVictimSelectedSlot != controllerSlot || victimPlayer.getInventory().getSelectedSlot() != controllerSlot) {
 						victimPlayer.getInventory().setSelectedSlot(controllerSlot);
-						victimPlayer.connection.send(new ClientboundSetHeldSlotPacket(controllerSlot));
+						if (victimPlayer.connection != null) {
+							victimPlayer.connection.send(new ClientboundSetHeldSlotPacket(controllerSlot));
+						}
 						session.lastVictimSelectedSlot = controllerSlot;
 					}
 
