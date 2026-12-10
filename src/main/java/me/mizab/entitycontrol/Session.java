@@ -42,6 +42,7 @@ public final class Session {
     public int lastVictimSelectedSlot = -1;
     public boolean pendingCameraSync = false;
     public int resyncSeq = 0;
+    public int lastMotionSyncTick = -1;
     public BlockPos breakingPos = null;
     public float breakingProgress = 0.0F;
     public int breakCd = 0;

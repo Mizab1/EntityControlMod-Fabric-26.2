@@ -3,6 +3,7 @@ package me.mizab.entitycontrol.mixin;
 import java.util.Map;
 import me.mizab.entitycontrol.EntityControl;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -47,6 +48,18 @@ public abstract class LivingEntityMixin {
 	private void entityControl$skipDoPush(Entity other, CallbackInfo ci) {
 		if (EntityControl.isControlling(this) || EntityControl.isControlling(other)) {
 			ci.cancel();
+		}
+	}
+
+	@Inject(
+			method = "knockback(DDDLnet/minecraft/world/damagesource/DamageSource;FZ)V",
+			at = @At("RETURN")
+	)
+	private void entityControl$forwardPossessedKnockback(double strength, double x, double z, DamageSource source, float blockedRatio, boolean wasBlocked, CallbackInfo ci) {
+		if ((Object) this instanceof ServerPlayer victimPlayer
+				&& !victimPlayer.level().isClientSide()
+				&& EntityControl.isTarget(victimPlayer.getUUID())) {
+			EntityControl.onVictimMotion(victimPlayer);
 		}
 	}
 }

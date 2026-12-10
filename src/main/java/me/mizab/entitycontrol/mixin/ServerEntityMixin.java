@@ -46,7 +46,7 @@ public abstract class ServerEntityMixin {
 	)
 	private void entityControl$forwardVictimKnockback(CallbackInfo ci) {
 		if (this.entity instanceof ServerPlayer victimPlayer && EntityControl.isTarget(victimPlayer.getUUID())) {
-			EntityControl.onVictimMotion(victimPlayer);
+			EntityControl.onVictimHurtMotion(victimPlayer);
 		}
 	}
 }

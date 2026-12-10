@@ -720,10 +720,25 @@ public class EntityControl implements ModInitializer {
 			return;
 		}
 		MinecraftServer server = victimPlayer.level().getServer();
+		if (server != null) {
+			session.lastMotionSyncTick = server.getTickCount();
+		}
 		ServerPlayer controller = player(server, session.controller);
 		if (controller != null) {
 			sendControllerResync(controller, session, victimPlayer, false);
 		}
+	}
+
+	public static void onVictimHurtMotion(ServerPlayer victimPlayer) {
+		Session session = findSessionByTarget(victimPlayer.getUUID());
+		if (session == null) {
+			return;
+		}
+		MinecraftServer server = victimPlayer.level().getServer();
+		if (server != null && session.lastMotionSyncTick == server.getTickCount()) {
+			return;
+		}
+		onVictimMotion(victimPlayer);
 	}
 
 	private static boolean isInsideConfusionPortal(ServerPlayer player) {

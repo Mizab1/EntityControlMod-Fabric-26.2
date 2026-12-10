@@ -202,6 +202,9 @@ public class EntityControlClient implements ClientModInitializer {
 				victim.setOldPosAndRot();
 			} else {
 				victim.setDeltaMovement(payload.vx(), payload.vy(), payload.vz());
+				if (payload.vy() > 0.0) {
+					victim.setOnGround(false);
+				}
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(PossessedPosPayload.TYPE, (payload, context) -> {
