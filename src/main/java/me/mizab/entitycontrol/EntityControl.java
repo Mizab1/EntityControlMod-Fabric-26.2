@@ -456,23 +456,27 @@ public class EntityControl implements ModInitializer {
 				session.savedControllerInventory = null;
 			}
 
-			removeBody(server, session);
 			if (player != null) {
-				player.removeAllEffects();
-				player.removeTag("controller");
-				if(targetEntity != null) targetEntity.removeTag("victim");
-				sendRealEquipment(player);
-				player.setInvulnerable(session.wasInvulnerable);
-				player.clearFire();
-				for(MobEffectInstance effect : session.appliedEffects) {
-					player.addEffect(new MobEffectInstance(effect));
-				}
 				ServerLevel bodyLevel = server.getLevel(session.bodyDim);
 				if (bodyLevel != null) {
 					player.teleportTo(bodyLevel, session.bodyX, session.bodyY, session.bodyZ, Set.of(), session.bodyYaw, session.bodyPitch, true);
 				}
-
 				player.setCamera(null);
+				removeBody(server, session);
+
+				player.removeAllEffects();
+				player.removeTag("controller");
+				if (targetEntity != null) targetEntity.removeTag("victim");
+				player.setInvulnerable(session.wasInvulnerable);
+				player.clearFire();
+				for (MobEffectInstance effect : session.appliedEffects) {
+					player.addEffect(new MobEffectInstance(effect));
+				}
+				if (!player.hasEffect(MobEffects.INVISIBILITY)) {
+					player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 10, 0, false, false, false));
+				}
+				sendRealEquipment(player);
+
 				if (player.connection != null) {
 					ServerPlayNetworking.send(player, new StatePayload(-1, false));
 				}
@@ -480,6 +484,8 @@ public class EntityControl implements ModInitializer {
 				if (message != null) {
 					player.sendSystemMessage(Component.literal(message));
 				}
+			} else {
+				removeBody(server, session);
 			}
 		}
 	}
